@@ -96,6 +96,10 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .sh h2{font-size:30px}.sh a{color:var(--hold);font-weight:600;text-decoration:none}
 .post{display:block;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;margin-top:12px}
 .post .ph{position:relative;background:#000}
+.cm{margin:6px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
+.cm.big{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:16px}
+.cmlab{display:block;margin:14px 0 6px;color:var(--mute);font-size:14px}
+#cm{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:inherit;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
 .post img{display:block;width:100%;max-height:62vh;object-fit:contain;background:#000;aspect-ratio:auto}
 .new{position:absolute;left:10px;top:10px;background:var(--hold);color:#1c2024;font-weight:700;font-size:14px;padding:4px 10px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .new.inline{position:static;box-shadow:none}
@@ -168,7 +172,7 @@ const ARROWS = [
 ];
 const TY = Object.fromEntries(ARROWS.map(o => [o.t, o]));
 const clean = marks => (marks || []).filter(m => m.t === 'hold' || TY[m.t]);
-const NEW_DAYS = 7;
+const NEW_DAYS = 10;
 // Les murs de la salle, nommés par Paul (définitifs). Mêmes identifiants que dans supabase.sql.
 const WALLS = [
   {id:'00000000-0000-4000-8000-000000000001', name:'Mur 1', x:.6065, y:.1404},
@@ -204,7 +208,7 @@ async function rpc(fn, body) {
   }
   return data;
 }
-const fromRow = r => r && ({id:r.id, name:r.name, sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
+const fromRow = r => r && ({id:r.id, name:r.name, comment:r.comment || '', sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
   created:r.created_at, updated:r.updated_at, avg:r.avg_grade == null ? null : +r.avg_grade, n:r.n_ascents || 0, ascents:r.ascents || []});
 
 const Remote = {
@@ -214,7 +218,7 @@ const Remote = {
   savePush: sub => rpc('save_push', {p_sub:sub}),
   routes: async () => (await rpc('list_routes', {})).map(fromRow),
   route: async id => fromRow((await rpc('get_route', {p_id:id}))[0]),
-  saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null}),
+  saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null, ...((r.comment || '').trim() || r.hadComment ? {p_comment:(r.comment || '').trim()} : {})}),
   removeRoute: id => rpc('delete_route', {p_id:id}),
   walls: () => rpc('list_walls', {}),
   addWall: w => rpc('add_wall', {p_name:w.name, p_x:w.x, p_y:w.y}),
@@ -274,7 +278,7 @@ const Local = {
     const old = r.id ? await L.get('routes', r.id) : null, now = new Date().toISOString();
     if (old && old.owner !== meKey()) throw new Error('Seul l\'ouvreur peut modifier cette voie');
     if (!r.wall) throw new Error('Choisissez un mur');
-    const v = {id:r.id || uid(), name:r.name, sit:!!r.sit, wall:r.wall, opener:old ? old.opener : myBucque, owner:old ? old.owner : meKey(),
+    const v = {id:r.id || uid(), name:r.name, comment:(r.comment || '').trim(), sit:!!r.sit, wall:r.wall, opener:old ? old.opener : myBucque, owner:old ? old.owner : meKey(),
       marks:r.marks, thumb:r.thumb || old?.thumb, photo:r.photo || old?.photo, created:old?.created || now, updated:now};
     await L.put('routes', v); return v.id;
   },
@@ -833,6 +837,7 @@ async function viewRoute(id) {
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
     ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}<span class="chip start">${esc(startText(r))}</span><span class="chip">${holdCount(r)} prises</span></div>
+    ${r.comment ? `<p class="cm big">${esc(r.comment)}</p>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
     <section class="rate" id="rate"></section>`;
@@ -869,7 +874,7 @@ async function viewEdit(id, presetWall) {
   let r = {id:null, name:'', sit:false, wall:presetWall || null, marks:[], photo:'', thumb:'', photoChanged:false}, walls = [];
   try {
     walls = await store.walls();
-    if (id) { const got = await store.route(id); if (got) r = {...got, marks:got.marks.map(m => ({...m})), photoChanged:false}; }
+    if (id) { const got = await store.route(id); if (got) r = {...got, marks:got.marks.map(m => ({...m})), photoChanged:false, hadComment:!!got.comment}; }
   } catch (e) { toast(e.message); }
   if (id && !r.mine) { toast('Seul l\'ouvreur peut modifier cette voie'); location.hash = 'voie-' + id; return; }
   if (!id) r.opener = myBucque;
@@ -908,9 +913,13 @@ async function viewEdit(id, presetWall) {
       <label class="check"><input type="checkbox" id="sit"${r.sit ? ' checked' : ''}> Départ assis</label>
       <div class="chip start" id="st" style="display:inline-block"></div>
       <div class="row"><button class="ghost" id="right">+ Photo à droite</button><button class="ghost" id="undo">Annuler</button><button class="ghost" id="re">Refaire les photos</button></div>
+      <label class="cmlab" for="cm">Commentaire (facultatif)</label>
+      <textarea id="cm" maxlength="500" rows="3" placeholder="Une astuce, un passage clé, la méthode…"></textarea>
       <div class="row"><button class="pri" id="save" style="min-height:52px;font-size:18px">Publier</button></div>`;
     z.querySelectorAll('.tools button').forEach(b => b.onclick = () => { tool = b.dataset.t; z.querySelectorAll('.tools button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('#sit').onchange = e => { r.sit = e.target.checked; dirty = true; status(); };
+    $('#cm').value = r.comment || '';
+    $('#cm').oninput = e => { r.comment = e.target.value; dirty = true; };
     $('#undo').onclick = () => { if (!hist.length) return toast('Rien à annuler'); r.marks = hist.pop(); sel = -1; W.select(-1); W.holds(); status(); };
     $('#re').onclick = () => { fileMode = 'new'; $('#file').click(); };
     $('#right').onclick = () => { fileMode = 'right'; $('#file').click(); };
