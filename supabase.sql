@@ -1,0 +1,210 @@
+-- Appli Blocs : base de données Supabase
+-- À coller dans Supabase > SQL Editor > New query, puis "Run". On peut le relancer sans risque.
+-- Connexion : chacun entre sa bucque, qui est son compte (pas de mot de passe, pas de code de salle).
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- Comptes (une bucque = un compte) et sessions de connexion
+create table if not exists users (
+  bucque_key text primary key,
+  bucque text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists sessions (
+  token text primary key,
+  bucque_key text not null references users(bucque_key) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- Les murs de la salle, placés sur le plan (x, y entre 0 et 1)
+create table if not exists walls (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  x real not null default 0.5,
+  y real not null default 0.5,
+  created_at timestamptz not null default now()
+);
+
+-- Les voies. Les photos sont stockées en JPEG compressé (base64).
+create table if not exists routes (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  sit_start boolean not null default false,
+  wall_id uuid references walls(id) on delete set null,
+  owner_key text not null references users(bucque_key),
+  marks jsonb not null default '[]',
+  thumb text not null,
+  photo text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Qui a fait quelle voie, avec sa note de difficulté (1 à 5). Une note par compte et par voie.
+create table if not exists ascents (
+  route_id uuid not null references routes(id) on delete cascade,
+  bucque_key text not null references users(bucque_key) on delete cascade,
+  grade int not null check (grade between 1 and 5),
+  created_at timestamptz not null default now(),
+  primary key (route_id, bucque_key)
+);
+
+-- Les murs de la salle (noms définitifs, mêmes identifiants que dans l'appli)
+insert into walls (id, name, x, y) values
+  ('00000000-0000-4000-8000-000000000001', 'Mur 1', 0.6065, 0.1404),
+  ('00000000-0000-4000-8000-000000000002', 'Mur 2', 0.9032, 0.3667),
+  ('00000000-0000-4000-8000-000000000003', 'Mur 3', 0.6935, 0.9333),
+  ('00000000-0000-4000-8000-000000000005', 'Mur 5', 0.229, 0.7368),
+  ('00000000-0000-4000-8000-000000000006', 'Mur 6', 0.0968, 0.4035)
+on conflict (id) do nothing;
+
+-- Plan de la salle (inutilisé pour l'instant : le plan est dessiné dans l'appli)
+create table if not exists app_config (id int primary key default 1 check (id = 1), plan text);
+insert into app_config (id) values (1) on conflict do nothing;
+
+-- Personne ne lit les tables directement : tout passe par les fonctions ci-dessous.
+alter table users enable row level security;
+alter table sessions enable row level security;
+alter table walls enable row level security;
+alter table routes enable row level security;
+alter table ascents enable row level security;
+alter table app_config enable row level security;
+revoke all on users, sessions, walls, routes, ascents, app_config from anon, authenticated;
+
+-- Retrouve le compte d'une session, ou refuse
+create or replace function _me(p_token text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare k text;
+begin
+  select bucque_key into k from sessions where token = p_token;
+  if k is null then raise exception 'session invalide'; end if;
+  return k;
+end $$;
+
+-- Connexion
+create or replace function user_exists(p_token text, p_bucque text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from users where bucque_key = lower(trim(p_bucque)));
+$$;
+
+create or replace function login(p_token text, p_bucque text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare k text := lower(trim(coalesce(p_bucque, ''))); b text; t text;
+begin
+  if k = '' then return json_build_object('error', 'Indique ta bucque'); end if;
+  insert into users (bucque_key, bucque) values (k, trim(p_bucque)) on conflict (bucque_key) do nothing;
+  select bucque into b from users where bucque_key = k;
+  t := encode(gen_random_bytes(24), 'hex');
+  insert into sessions (token, bucque_key) values (t, k);
+  return json_build_object('token', t, 'bucque', b);
+end $$;
+
+create or replace function logout(p_token text) returns void
+language sql security definer set search_path = public as $$
+  delete from sessions where token = p_token;
+$$;
+
+-- Voies
+create or replace function list_routes(p_token text)
+returns table (id uuid, name text, sit_start boolean, wall_id uuid, opener text, mine boolean, marks jsonb, thumb text,
+  created_at timestamptz, updated_at timestamptz, avg_grade numeric, n_ascents int)
+language plpgsql stable security definer set search_path = public as $$
+declare me text := _me(p_token);
+begin
+  return query select r.id, r.name, r.sit_start, r.wall_id, u.bucque, r.owner_key = me, r.marks, r.thumb, r.created_at, r.updated_at,
+      (select round(avg(a.grade), 2) from ascents a where a.route_id = r.id),
+      (select count(*)::int from ascents a where a.route_id = r.id)
+    from routes r join users u on u.bucque_key = r.owner_key order by r.created_at desc;
+end $$;
+
+create or replace function get_route(p_token text, p_id uuid)
+returns table (id uuid, name text, sit_start boolean, wall_id uuid, opener text, mine boolean, marks jsonb, thumb text, photo text,
+  created_at timestamptz, updated_at timestamptz, avg_grade numeric, n_ascents int, ascents jsonb)
+language plpgsql stable security definer set search_path = public as $$
+declare me text := _me(p_token);
+begin
+  return query select r.id, r.name, r.sit_start, r.wall_id, u.bucque, r.owner_key = me, r.marks, r.thumb, r.photo, r.created_at, r.updated_at,
+      (select round(avg(a.grade), 2) from ascents a where a.route_id = r.id),
+      (select count(*)::int from ascents a where a.route_id = r.id),
+      coalesce((select jsonb_agg(jsonb_build_object('bucque', au.bucque, 'grade', a.grade, 'at', a.created_at) order by a.created_at desc)
+        from ascents a join users au on au.bucque_key = a.bucque_key where a.route_id = r.id), '[]'::jsonb)
+    from routes r join users u on u.bucque_key = r.owner_key where r.id = p_id;
+end $$;
+
+create or replace function save_route(p_token text, p_id uuid, p_name text, p_sit_start boolean,
+  p_wall_id uuid, p_marks jsonb, p_thumb text, p_photo text)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me text := _me(p_token); v_id uuid;
+begin
+  if p_wall_id is null then raise exception 'Choisissez un mur'; end if;
+  if p_id is null then
+    insert into routes (name, sit_start, wall_id, owner_key, marks, thumb, photo)
+      values (p_name, p_sit_start, p_wall_id, me, p_marks, p_thumb, p_photo) returning id into v_id;
+  else
+    update routes set name = p_name, sit_start = p_sit_start, wall_id = p_wall_id, marks = p_marks,
+      thumb = coalesce(p_thumb, thumb), photo = coalesce(p_photo, photo), updated_at = now()
+      where id = p_id and owner_key = me returning id into v_id;
+    if v_id is null then raise exception 'Seul l''ouvreur peut modifier cette voie'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function delete_route(p_token text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me text := _me(p_token);
+begin
+  delete from routes where id = p_id and owner_key = me;
+  if not found then raise exception 'Seul l''ouvreur peut supprimer cette voie'; end if;
+end $$;
+
+-- Murs : un mur nommé est définitif, on peut seulement en ajouter
+create or replace function list_walls(p_token text)
+returns table (id uuid, name text, x real, y real)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform _me(p_token);
+  return query select w.id, w.name, w.x, w.y from walls w order by w.created_at;
+end $$;
+
+create or replace function add_wall(p_token text, p_name text, p_x real, p_y real) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  perform _me(p_token);
+  if coalesce(trim(p_name), '') = '' then raise exception 'nom manquant'; end if;
+  insert into walls (name, x, y) values (trim(p_name), p_x, p_y) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function get_plan(p_token text) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform _me(p_token);
+  return (select plan from app_config where id = 1);
+end $$;
+
+-- Notes de difficulté (au nom du compte connecté)
+create or replace function rate_route(p_token text, p_route uuid, p_grade int) returns void
+language plpgsql security definer set search_path = public as $$
+declare me text := _me(p_token);
+begin
+  insert into ascents (route_id, bucque_key, grade) values (p_route, me, p_grade)
+    on conflict (route_id, bucque_key) do update set grade = excluded.grade, created_at = now();
+end $$;
+
+create or replace function unrate_route(p_token text, p_route uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me text := _me(p_token);
+begin
+  delete from ascents where route_id = p_route and bucque_key = me;
+end $$;
+
+revoke execute on function _me(text) from public, anon, authenticated;
+grant execute on function user_exists(text, text), login(text, text), logout(text),
+  list_routes(text), get_route(text, uuid), save_route(text, uuid, text, boolean, uuid, jsonb, text, text),
+  delete_route(text, uuid), list_walls(text), add_wall(text, text, real, real), get_plan(text),
+  rate_route(text, uuid, int), unrate_route(text, uuid) to anon;
+
+-- Corrections à la main :
+-- Renommer un mur :   update walls set name = 'Nouveau nom' where name = 'Ancien nom';
+-- Supprimer un mur :  delete from walls where name = 'Nom';   (ses voies passent « sans mur »)

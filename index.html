@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blocs</title>
+<meta name="claude:search" content="Petite appli mobile pour mémoriser des blocs d'escalade entre grimpeurs. On prend la photo d'une voie, on entoure les prises de la voie d'un toucher, et des flèches marquent le départ et le top. Plusieurs photos peuvent être collées de gauche à droite. Fil des nouvelles voies, plan de la salle avec les murs, notes de difficulté de 1 à 5 avec le surnom des grimpeurs. Thème sombre couleur rocher avec des étiquettes jaunes et rouges, façon topo de salle.">
+<meta name="theme-color" content="#1c2024">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Blocs">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: topo de salle d'escalade, direct et pratique, pour des grimpeurs pressés.
+   IDEA: la fiche topo punaisée au mur : photo du bloc, flèches à la craie, étiquettes.
+   PICTURE: la photo du bloc elle-même, plein cadre, avec ses flèches.
+   COLOUR and TYPE: rocher sombre, craie blanche, jaune prise (départ), rouge (top) ; Barlow Condensed + Barlow.
+   LAYOUT: une colonne mobile, barre du haut fine, photo pleine largeur, actions en bas à portée du pouce. */
+:root{color-scheme:dark;--bg:#1c2024;--bg2:#262b30;--bg3:#323840;--ink:#f3f1ea;--mute:#a7adb3;--hold:#ffc21a;--top:#ff4d3d;--line:#3d444c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:env(safe-area-inset-bottom)}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--bg3);border-radius:12px;min-height:44px;padding:0 16px;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hold);outline-offset:2px}
+button.pri{background:var(--hold);color:#1c2024}
+button.ghost{background:transparent;border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--top);border:1px solid #5a2a26}
+input[type=text],input[type=password],input[type=search]{width:100%;font-size:17px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg2)}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;background:rgba(28,32,36,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top h1{font-size:28px;flex:1;display:flex;align-items:center;gap:10px}
+.top .back{padding:0 12px}
+.tag{font:600 12px Barlow,sans-serif;background:var(--bg3);color:var(--mute);padding:3px 8px;border-radius:99px}
+main{max-width:760px;margin:0 auto;padding:14px}
+.login{min-height:80vh;display:grid;place-content:center;gap:16px;max-width:360px;margin:0 auto;text-align:center}
+.login h2{font-size:52px}
+.login p{color:var(--mute);margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+.card{display:block;background:var(--bg2);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;border:1px solid var(--line)}
+.card img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--bg3)}
+.card div{padding:8px 10px 10px}
+.card b{display:block;font:700 20px/1.1 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}
+.card small{display:block;color:var(--mute);font-size:13px;line-height:1.3;margin-top:2px}
+.empty{text-align:center;color:var(--mute);padding:48px 12px}
+.empty svg{width:120px;height:120px;margin-bottom:8px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;box-shadow:0 6px 20px rgba(0,0,0,.45);min-height:56px;border-radius:28px;padding:0 22px;font-size:17px}
+.wall{position:relative;background:#000;border-radius:14px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.wall .inner{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.wall img,.wall svg{position:absolute;inset:0;width:100%;height:100%;display:block;-webkit-user-drag:none;pointer-events:none}
+.wall svg{pointer-events:auto}
+.zbtn{position:absolute;right:8px;bottom:8px;min-height:40px;padding:0 12px;background:rgba(28,32,36,.85);border:1px solid var(--line);font-size:14px;z-index:2}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.meta h2{font-size:36px;flex:1 1 100%;overflow-wrap:anywhere}
+.chip{background:var(--bg2);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-weight:600}
+.chip.start{border-color:var(--hold);color:var(--hold)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute);font-size:14px;margin:10px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:28px;height:28px}
+.legend i{display:inline-block;width:18px;height:18px;border-radius:50%;border:3px solid currentColor}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.row>*{flex:1 1 auto}
+.tools{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.tools button{flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--bg2);border:2px solid transparent}
+.tools button[aria-pressed=true]{border-color:var(--ink);background:var(--bg3)}
+.tools svg{width:26px;height:26px}
+.sel{display:flex;gap:6px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:6px;margin-top:8px}
+.sel span{flex:1;padding-left:6px;color:var(--mute);font-size:14px}
+.hint{color:var(--mute);font-size:14px;margin:8px 0 0}
+label.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+label.check input{width:22px;height:22px;accent-color:var(--hold)}
+.pick{display:grid;place-items:center;gap:10px;min-height:46vh;border:2px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center;padding:20px}
+.pick button{min-height:56px;font-size:18px}
+#toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:30;padding:20px}
+.modal>div{background:var(--bg2);border-radius:16px;padding:20px;max-width:340px;width:100%}
+.modal p{margin:0 0 16px}
+.busy{opacity:.6;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.top h1 span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;gap:8px;align-items:center;justify-content:space-around;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(28,32,36,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+#nav[hidden]{display:none}
+#nav a{flex:1;text-align:center;color:var(--mute);text-decoration:none;font-weight:600;min-height:44px;display:grid;place-items:center;border-radius:12px}
+#nav a[aria-current=true]{color:var(--ink);background:var(--bg3)}
+#nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
+.sec{margin-bottom:22px}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.sh h2{font-size:30px}.sh a{color:var(--hold);font-weight:600;text-decoration:none}
+.post{display:block;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;margin-top:12px}
+.post .ph{position:relative;background:#000}
+.post img{display:block;width:100%;max-height:62vh;object-fit:contain;background:#000;aspect-ratio:auto}
+.new{position:absolute;left:10px;top:10px;background:var(--hold);color:#1c2024;font-weight:700;font-size:14px;padding:4px 10px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.new.inline{position:static;box-shadow:none}
+.post .pb{padding:10px 14px 14px}
+.post b{display:block;font:700 26px/1.1 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}
+.post small{display:block;color:var(--mute);font-size:14px;line-height:1.35;margin-top:3px}
+.post small.g{color:var(--ink)}
+.dots{display:inline-flex;gap:3px;vertical-align:-1px}
+.dots i{width:11px;height:11px;border-radius:50%;border:2px solid var(--hold)}
+.dots i.on{background:var(--hold)}.dots i.half{background:linear-gradient(90deg,var(--hold) 50%,transparent 50%)}
+.plan{position:relative;border-radius:14px;overflow:hidden;background:var(--bg2);border:1px solid var(--line);min-height:150px;touch-action:manipulation}
+.plan.grid{aspect-ratio:16/9;background-color:#20252a;background-image:linear-gradient(#2c3238 1px,transparent 1px),linear-gradient(90deg,#2c3238 1px,transparent 1px);background-size:24px 24px}
+.plan.big.grid{aspect-ratio:4/3}
+.plan.drawn{aspect-ratio:620/570;background:#1f2428}
+.salle{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.plan img{display:block;width:100%;height:auto;opacity:.85;pointer-events:none}
+.pin{position:absolute;transform:translate(-50%,-50%);min-height:36px;padding:0 10px;border-radius:99px;background:var(--ink);color:#1c2024;font-weight:700;font-size:14px;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.5);display:flex;gap:6px;align-items:center;touch-action:none}
+.pin.r{transform:translate(-88%,-50%)}.pin.l{transform:translate(-12%,-50%)}
+.pin em{font-style:normal;background:#1c2024;color:var(--ink);border-radius:99px;padding:0 6px;font-size:12px}
+.planhint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px;margin:0;pointer-events:none}
+.walls{display:grid;gap:8px;margin-top:14px}
+.walls a{display:flex;justify-content:space-between;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:inherit;text-decoration:none;min-height:52px}
+.walls b{font:700 22px "Barlow Condensed",sans-serif}.walls span{color:var(--mute)}
+.btn{display:grid;place-items:center;min-height:48px;border-radius:12px;text-decoration:none;font-weight:600}
+.btn.pri{background:var(--hold);color:#1c2024}
+.wallpick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
+.wallpick button{min-height:38px;padding:0 12px;background:var(--bg2);border:2px solid var(--line);font-size:15px}
+.wallpick button[aria-pressed=true]{border-color:var(--hold);color:var(--hold)}
+.menu{position:relative}
+.menu #more{font-size:22px;padding:0 14px}
+.pop[hidden]{display:none}
+.pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:6px;display:grid;min-width:160px;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9}
+.pop button{background:transparent;text-align:left}.pop .red{color:var(--top)}
+.meta a.chip{color:inherit;text-decoration:none}
+.rate{margin-top:20px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.rate h3{font:700 22px "Barlow Condensed",sans-serif;margin:18px 0 8px}
+.avg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.avg b{font:700 40px/1 "Barlow Condensed",sans-serif;margin-right:10px}.avg div{display:flex;align-items:center}
+.avg span{color:var(--mute);font-size:14px}
+.avg .dots i{width:16px;height:16px}
+.glabel{margin:12px 0 0;font-weight:600;color:var(--mute)}
+.grades{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:6px}
+.grades button{min-height:52px;font-size:22px;background:var(--bg3);border:2px solid transparent}
+.grades button[aria-pressed=true]{background:var(--hold);color:#1c2024}
+button.small{min-height:40px;margin-top:10px;font-size:14px}
+.who{list-style:none;margin:0;padding:0}
+.who li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.who li span{color:var(--mute);white-space:nowrap}.who .none{color:var(--mute)}
+.modal form{background:var(--bg2);border-radius:16px;padding:20px;max-width:360px;width:100%}
+.modal form p{margin:0 0 12px;font-weight:600}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="top" id="top"></header>
+<main id="app"><p class="hint">Chargement…</p></main>
+<div id="toast" role="status"></div>
+<nav id="nav" hidden></nav>
+<input type="file" id="file" accept="image/*" hidden>
+<script>
+{
+const CFG = window.BLOCS_CONFIG || {};
+const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ARROWS = [
+  {t:'sh', label:'Départ main', badge:'DM', fill:'#ffc21a', ink:'#1c2024'},
+  {t:'sf', label:'Départ pied', badge:'DP', fill:'#ffc21a', ink:'#1c2024', dash:true},
+  {t:'top',label:'Top', badge:'TOP', fill:'#ff4d3d', ink:'#ffffff'}
+];
+const TY = Object.fromEntries(ARROWS.map(o => [o.t, o]));
+const clean = marks => (marks || []).filter(m => m.t === 'hold' || TY[m.t]);
+const NEW_DAYS = 7;
+// Les murs de la salle, nommés par Paul (définitifs). Mêmes identifiants que dans supabase.sql.
+const WALLS = [
+  {id:'00000000-0000-4000-8000-000000000001', name:'Mur 1', x:.6065, y:.1404},
+  {id:'00000000-0000-4000-8000-000000000002', name:'Mur 2', x:.9032, y:.3667},
+  {id:'00000000-0000-4000-8000-000000000003', name:'Mur 3', x:.6935, y:.9333},
+  {id:'00000000-0000-4000-8000-000000000005', name:'Mur 5', x:.229, y:.7368},
+  {id:'00000000-0000-4000-8000-000000000006', name:'Mur 6', x:.0968, y:.4035}
+];
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now().toString(16) + Math.random().toString(16).slice(2);
+const bkey = b => b.trim().toLowerCase();
+
+/* ---------- stockage ---------- */
+// Pas de code de salle : chacun se connecte avec sa bucque, qui est son compte.
+const KEY_SESSION = 'blocs-session', KEY_BUCQUE = 'blocs-bucque';
+let token = '', myBucque = '';
+try { token = localStorage.getItem(KEY_SESSION) || ''; myBucque = localStorage.getItem(KEY_BUCQUE) || ''; } catch (e) {}
+function setSession(t, b) {
+  token = t || ''; myBucque = b || '';
+  try { if (token) { localStorage.setItem(KEY_SESSION, token); localStorage.setItem(KEY_BUCQUE, myBucque); } else localStorage.removeItem(KEY_SESSION); } catch (e) {}
+}
+const meKey = () => bkey(myBucque || '');
+
+async function rpc(fn, body) {
+  const h = {'Content-Type':'application/json', apikey: CFG.supabaseKey};
+  if (!CFG.supabaseKey.startsWith('sb_')) h.Authorization = 'Bearer ' + CFG.supabaseKey;
+  const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, {method:'POST', headers:h, body:JSON.stringify({p_token:token, ...body})});
+  const txt = await r.text();
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!r.ok) {
+    const msg = (data && data.message) || ('Erreur ' + r.status);
+    if (/session invalide/.test(msg)) { logout(true); throw new Error('Reconnecte-toi'); }
+    throw new Error(msg);
+  }
+  return data;
+}
+const fromRow = r => r && ({id:r.id, name:r.name, sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
+  created:r.created_at, updated:r.updated_at, avg:r.avg_grade == null ? null : +r.avg_grade, n:r.n_ascents || 0, ascents:r.ascents || []});
+
+const Remote = {
+  exists: b => rpc('user_exists', {p_bucque:b}),
+  login: async b => { const d = await rpc('login', {p_bucque:b}); if (d.error) throw new Error(d.error); return d; },
+  logout: () => rpc('logout', {}).catch(() => {}),
+  routes: async () => (await rpc('list_routes', {})).map(fromRow),
+  route: async id => fromRow((await rpc('get_route', {p_id:id}))[0]),
+  saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null}),
+  removeRoute: id => rpc('delete_route', {p_id:id}),
+  walls: () => rpc('list_walls', {}),
+  addWall: w => rpc('add_wall', {p_name:w.name, p_x:w.x, p_y:w.y}),
+  plan: () => rpc('get_plan', {}),
+  rate: (id, g) => rpc('rate_route', {p_route:id, p_grade:g}),
+  unrate: id => rpc('unrate_route', {p_route:id})
+};
+
+// Mode démo : IndexedDB (ou mémoire si indisponible)
+const mem = {routes:new Map(), walls:new Map(), ascents:new Map(), meta:new Map(), users:new Map()};
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((ok, ko) => {
+    try {
+      const q = indexedDB.open('blocs-demo', 3);
+      q.onupgradeneeded = () => {
+        const d = q.result;
+        for (const n of ['routes', 'walls', 'ascents', 'users']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:'id'});
+        if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', {keyPath:'k'});
+      };
+      q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error);
+    } catch (e) { ko(e); }
+  }).catch(() => null);
+  return dbp;
+}
+async function op(name, mode, fn, memFn) {
+  const d = await db();
+  if (!d) return memFn(mem[name]);
+  return new Promise((ok, ko) => {
+    const tx = d.transaction(name, mode), q = fn(tx.objectStore(name));
+    tx.oncomplete = () => ok(q && q.result); tx.onerror = () => ko(tx.error);
+  });
+}
+const L = {
+  all: n => op(n, 'readonly', s => s.getAll(), m => [...m.values()]),
+  get: (n, k) => op(n, 'readonly', s => s.get(k), m => m.get(k)),
+  put: (n, v) => op(n, 'readwrite', s => s.put(v), m => m.set(v.id || v.k, v)),
+  del: (n, k) => op(n, 'readwrite', s => s.delete(k), m => m.delete(k))
+};
+function stats(r, asc) {
+  const a = asc.filter(x => x.route === r.id).sort((x, y) => y.at.localeCompare(x.at));
+  const avg = a.length ? a.reduce((s, x) => s + x.grade, 0) / a.length : null;
+  const {owner, ...pub} = r;
+  return {...pub, opener:r.opener || '', mine:!!owner && owner === meKey(), marks:clean(r.marks), avg, n:a.length, ascents:a.map(x => ({bucque:x.bucque, grade:x.grade, at:x.at}))};
+}
+const Local = {
+  exists: async b => !!(await L.get('users', bkey(b))),
+  login: async b => {
+    const u = await L.get('users', bkey(b));
+    if (!u) await L.put('users', {id:bkey(b), bucque:b.trim()});
+    return {token:'demo-' + uid(), bucque:u ? u.bucque : b.trim()};
+  },
+  logout: async () => {},
+  routes: async () => { const asc = await L.all('ascents'); return (await L.all('routes')).map(r => stats(r, asc)); },
+  route: async id => { const r = await L.get('routes', id); return r && stats(r, await L.all('ascents')); },
+  saveRoute: async r => {
+    const old = r.id ? await L.get('routes', r.id) : null, now = new Date().toISOString();
+    if (old && old.owner !== meKey()) throw new Error('Seul l\'ouvreur peut modifier cette voie');
+    if (!r.wall) throw new Error('Choisissez un mur');
+    const v = {id:r.id || uid(), name:r.name, sit:!!r.sit, wall:r.wall, opener:old ? old.opener : myBucque, owner:old ? old.owner : meKey(),
+      marks:r.marks, thumb:r.thumb || old?.thumb, photo:r.photo || old?.photo, created:old?.created || now, updated:now};
+    await L.put('routes', v); return v.id;
+  },
+  removeRoute: async id => {
+    const old = await L.get('routes', id);
+    if (old && old.owner !== meKey()) throw new Error('Seul l\'ouvreur peut supprimer cette voie');
+    for (const a of await L.all('ascents')) if (a.route === id) await L.del('ascents', a.id);
+    await L.del('routes', id);
+  },
+  walls: async () => WALLS.map(w => ({...w})),
+  addWall: async w => { const v = {id:uid(), name:w.name, x:w.x, y:w.y}; await L.put('walls', v); return v.id; },
+  plan: async () => (await L.get('meta', 'plan'))?.v || null,
+  rate: (id, g) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, at:new Date().toISOString()}),
+  unrate: id => L.del('ascents', id + '|' + meKey())
+};
+const store = REMOTE ? Remote : Local;
+// Aperçu seulement : les voies créées avant les comptes et les murs définitifs
+// sont rattachées au compte connecté et au Mur 6 (demande de Paul).
+async function migrateDemo() {
+  if (REMOTE || !token) return;
+  try {
+    const users = new Set((await L.all('users')).map(u => u.id)), ids = new Set(WALLS.map(w => w.id));
+    for (const r of await L.all('routes')) {
+      const fixOwner = !r.owner || !users.has(r.owner), fixWall = !ids.has(r.wall);
+      if (fixOwner || fixWall) await L.put('routes', {...r, owner:fixOwner ? meKey() : r.owner, opener:fixOwner ? myBucque : r.opener, wall:fixWall ? WALLS[4].id : r.wall});
+    }
+  } catch (e) {}
+}
+
+/* ---------- utilitaires ---------- */
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+function ask(msg, yes) {
+  return new Promise(res => {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = '<div><p></p><div class="row"><button class="ghost" data-a="0">Annuler</button><button class="pri" data-a="1"></button></div></div>';
+    m.querySelector('p').textContent = msg;
+    m.querySelector('[data-a="1"]').textContent = yes;
+    m.onclick = e => { const a = e.target.dataset.a; if (a !== undefined || e.target === m) { m.remove(); res(a === '1'); } };
+    document.body.append(m);
+  });
+}
+function startText(r) {
+  const n = t => r.marks.filter(m => m.t === t).length;
+  const h = n('sh'), f = n('sf'), parts = [];
+  if (h) parts.push(h + (h > 1 ? ' mains' : ' main'));
+  if (f) parts.push(f + (f > 1 ? ' pieds' : ' pied'));
+  let s = parts.join(' + ');
+  if (r.sit) s = s ? 'assis, ' + s : 'assis';
+  return s ? 'Départ ' + s : 'Départ libre';
+}
+const holdCount = r => r.marks.filter(m => m.t === 'hold').length;
+async function loadImage(file) {
+  try { return await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch (e) {
+    const url = URL.createObjectURL(file);
+    try { return await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; }); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+}
+function shrink(img, max, q, overlay) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, c.width, c.height);
+  if (overlay) overlay(g, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+/* ---------- prises entourées ---------- */
+// Chaque prise est un point touché {x,y,k}. On cherche la zone de couleur voisine (la prise),
+// limitée à un rayon, pour dimensionner le cercle qui l'entoure ; sinon un cercle standard.
+const pixCache = new Map();
+function pixels(img) {
+  const key = img.src.length + ':' + img.src.slice(-64);
+  if (pixCache.has(key)) return pixCache.get(key);
+  const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, w, h);
+  const v = {w, h, d:g.getImageData(0, 0, w, h).data};
+  pixCache.clear(); pixCache.set(key, v);
+  return v;
+}
+function segment(P, m) {
+  const {w, h, d} = P, sx = Math.round(m.x * (w - 1)), sy = Math.round(m.y * (h - 1)), k = Math.max(-3, Math.min(4, m.k || 0)), base = Math.min(w, h);
+  let r0 = 0, g0 = 0, b0 = 0, n = 0;
+  for (let y = sy - 2; y <= sy + 2; y++) for (let x = sx - 2; x <= sx + 2; x++) {
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    const p = (y * w + x) * 4; r0 += d[p]; g0 += d[p + 1]; b0 += d[p + 2]; n++;
+  }
+  r0 /= n; g0 /= n; b0 /= n;
+  const tol = 34 + 9 * k, tol2 = tol * tol, R = base * (0.075 + 0.016 * k), R2 = R * R;
+  const seen = new Uint8Array(w * h), q = new Int32Array(Math.ceil(4 * R2 + 8));
+  let head = 0, tail = 0, cnt = 0, x0 = sx, y0 = sy, x1 = sx, y1 = sy;
+  q[tail++] = sy * w + sx; seen[sy * w + sx] = 1;
+  while (head < tail && tail < q.length - 4) {
+    const p = q[head++], x = p % w, y = (p - x) / w, o = p * 4;
+    const dr = d[o] - r0, dg = d[o + 1] - g0, db = d[o + 2] - b0;
+    if (dr * dr * .9 + dg * dg * 1.2 + db * db * .9 > tol2) continue;
+    if ((x - sx) ** 2 + (y - sy) ** 2 > R2) continue;
+    cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (x > 0 && !seen[p - 1]) { seen[p - 1] = 1; q[tail++] = p - 1; }
+    if (x < w - 1 && !seen[p + 1]) { seen[p + 1] = 1; q[tail++] = p + 1; }
+    if (y > 0 && !seen[p - w]) { seen[p - w] = 1; q[tail++] = p - w; }
+    if (y < h - 1 && !seen[p + w]) { seen[p + w] = 1; q[tail++] = p + w; }
+  }
+  if (cnt < (base * 0.012) ** 2 || cnt > Math.PI * R2 * 0.7) {
+    const rr = base * (0.03 + 0.006 * k);
+    x0 = sx - rr; x1 = sx + rr; y0 = sy - rr; y1 = sy + rr;
+  }
+  return {x0:x0 / w, y0:y0 / h, x1:x1 / w, y1:y1 / h};
+}
+function holdBoxes(img, r) {
+  const boxes = {};
+  if (!img.naturalWidth) return boxes;
+  const P = pixels(img);
+  r.marks.forEach((m, i) => { if (m.t === 'hold') boxes[i] = {...segment(P, m), k:m.k || 0}; });
+  return boxes;
+}
+// ellipse en unités de la photo (W x H), avec une marge pour bien entourer la prise
+function ell(b, W, H) {
+  const cx = (b.x0 + b.x1) / 2 * W, cy = (b.y0 + b.y1) / 2 * H;
+  // en dessous de -3, « Plus petit » réduit directement le cercle (jusqu'à environ un tiers)
+  const f = b.k < -3 ? Math.pow(.8, -3 - b.k) : 1, mn = b.k < 0 ? 26 + 4 * Math.max(b.k, -3) : 26;
+  const rx = Math.max(mn, (b.x1 - b.x0) / 2 * W * 1.18 + 10) * f, ry = Math.max(mn, (b.y1 - b.y0) / 2 * H * 1.18 + 10) * f;
+  return {cx, cy, rx, ry};
+}
+function ringSvg(b, W, H, z, sel) {
+  const e = ell(b, W, H);
+  return `<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" fill="none" stroke="#111" stroke-width="${13 / z}"/>` +
+    `<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" fill="none" stroke="#fff" stroke-width="${6 / z}"/>` +
+    (sel ? `<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx + 16 / z}" ry="${e.ry + 16 / z}" fill="none" stroke="#ffc21a" stroke-width="${5 / z}" stroke-dasharray="${12 / z} ${9 / z}"/>` : '');
+}
+
+/* ---------- flèches (départ et top) ---------- */
+function badgeSvg(o, x, y, s = 1) {
+  const w = o.badge.length > 2 ? 78 : o.badge.length > 1 ? 62 : 52;
+  return `<g transform="translate(${x} ${y}) scale(${s})"><rect x="${-w/2}" y="-26" width="${w}" height="52" rx="26" fill="${o.fill}" stroke="#111" stroke-width="5"/>` +
+    `<text y="10" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="30" fill="${o.ink}">${o.badge}</text></g>`;
+}
+function arrowSvg(m, i, W, H, sel, z) {
+  const o = TY[m.t], a = m.a * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+  const px = m.x * W, py = m.y * H, g = 16, L = 120;
+  const tx = px + g*dx, ty = py + g*dy, sx = px + (g+L)*dx, sy = py + (g+L)*dy;
+  const bx = tx + 40*dx, by = ty + 40*dy;
+  const head = `${tx},${ty} ${bx + 24*nx},${by + 24*ny} ${bx - 24*nx},${by - 24*ny}`;
+  const dash = o.dash ? ' stroke-dasharray="24 14"' : '';
+  const kx = sx + 30*dx, ky = sy + 30*dy, s = 1 / z;
+  return `<g data-i="${i}" transform="translate(${px} ${py}) scale(${s}) translate(${-px} ${-py})">` +
+    (sel ? `<circle cx="${px}" cy="${py}" r="44" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="10 8"/>` : '') +
+    `<line x1="${bx - 4*dx}" y1="${by - 4*dy}" x2="${sx}" y2="${sy}" stroke="#111" stroke-width="22" stroke-linecap="round"${dash}/>` +
+    `<polygon points="${head}" fill="#111" stroke="#111" stroke-width="10" stroke-linejoin="round"/>` +
+    `<line x1="${bx - 4*dx}" y1="${by - 4*dy}" x2="${sx}" y2="${sy}" stroke="#fff" stroke-width="11" stroke-linecap="round"${dash}/>` +
+    `<polygon points="${head}" fill="#fff"/>` +
+    `<line x1="${px}" y1="${py}" x2="${sx}" y2="${sy}" stroke="transparent" stroke-width="70"/>` +
+    `<g data-part="rot">${badgeSvg(o, kx, ky, sel ? 1.15 : 1)}<circle cx="${kx}" cy="${ky}" r="50" fill="transparent"/></g></g>`;
+}
+function iconSvg(o) {
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="8" y1="56" x2="36" y2="28" stroke="#fff" stroke-width="6" stroke-linecap="round"${o.dash ? ' stroke-dasharray="7 5"' : ''}/><polygon points="52,12 30,24 40,34" fill="#fff"/>${badgeSvg(o, 16, 48, .42)}</svg>`;
+}
+const holdIcon = () => `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="12" fill="#8a8580"/><ellipse cx="32" cy="32" rx="23" ry="20" fill="none" stroke="#111" stroke-width="8"/><ellipse cx="32" cy="32" rx="23" ry="20" fill="none" stroke="#fff" stroke-width="4"/></svg>`;
+function legend(r) { return `<div class="legend"><span>${holdIcon()}Prise de la voie</span>${ARROWS.map(o => `<span>${iconSvg(o)}${o.label}</span>`).join('')}</div>`; }
+
+/* ---------- la photo : zoom à deux doigts, déplacement, toucher ---------- */
+function makeWall(host, r, opt = {}) {
+  host.innerHTML = `<div class="wall"><div class="inner"><img alt=""><svg aria-hidden="true"></svg></div><button class="zbtn" hidden>Vue entière</button></div>`;
+  const wall = host.querySelector('.wall'), inner = wall.querySelector('.inner'), img = inner.querySelector('img');
+  const svg = inner.querySelector('svg'), zb = wall.querySelector('.zbtn');
+  img.alt = 'Photo du bloc ' + (r.name || '');
+  let bw = 0, bh = 0, WH = 0, s = 1, X = 0, Y = 0, boxes = {}, sel = -1, ready = false, first = true;
+  // repère : hauteur de la photo = 1000, largeur proportionnelle (pratique pour les panoramas)
+  const H = 1000; let W = 1000;
+
+  function fit() {
+    if (!img.naturalWidth) return;
+    const ww = wall.parentElement.clientWidth, ratio = img.naturalHeight / img.naturalWidth;
+    const maxH = Math.max(260, innerHeight * (opt.maxH || .66));
+    WH = Math.min(maxH, Math.max(ww * ratio, ww * .95));
+    bw = ww; bh = ww * ratio;
+    if (bh > WH) { bh = WH; bw = bh / ratio; }
+    wall.style.height = WH + 'px';
+    inner.style.width = bw + 'px'; inner.style.height = bh + 'px';
+    if (first) {
+      first = false;
+      // photo large (plusieurs photos côte à côte) : on commence à gauche, à pleine hauteur
+      if (bh < WH * .75) { s = WH / bh; X = 0; }
+    }
+    clamp(); apply();
+  }
+  function clamp() {
+    const ww = wall.clientWidth, sw = bw * s, sh = bh * s;
+    X = sw <= ww ? (ww - sw) / 2 : Math.min(0, Math.max(ww - sw, X));
+    Y = sh <= WH ? (WH - sh) / 2 : Math.min(0, Math.max(WH - sh, Y));
+  }
+  // photo non zoomée : le téléphone fait défiler la page lui-même (1 pour 1, avec son élan habituel)
+  function apply() { inner.style.transform = `translate(${X}px,${Y}px) scale(${s})`; zb.hidden = s <= 1.01; wall.style.touchAction = s > 1.01 ? 'none' : 'pan-y'; drawSvg(); }
+  function drawSvg() {
+    W = Math.round(1000 * img.naturalWidth / img.naturalHeight) || 1000;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const z = s * (bh || 400) / 400;
+    svg.innerHTML = r.marks.map((m, i) => m.t === 'hold' && boxes[i] ? ringSvg(boxes[i], W, H, z, i === sel) : '').join('') +
+      r.marks.map((m, i) => TY[m.t] ? arrowSvg(m, i, W, H, i === sel, z) : '').join('');
+  }
+  function holds() { boxes = holdBoxes(img, r); drawSvg(); }
+  const toNorm = (cx, cy) => { const b = inner.getBoundingClientRect(); return {x:(cx - b.left) / b.width, y:(cy - b.top) / b.height}; };
+  function hit(e, n) {
+    const g = e.target.closest && e.target.closest('[data-i]');
+    if (g) return {i:+g.dataset.i, rot:!!e.target.closest('[data-part="rot"]')};
+    let best = null, bd = 1;
+    for (const i in boxes) {
+      const el = ell(boxes[i], W, H), dx = (n.x * W - el.cx) / el.rx, dy = (n.y * H - el.cy) / el.ry, d = dx * dx + dy * dy;
+      if (d <= 1 && d < bd) { bd = d; best = {i:+i}; }
+    }
+    return best;
+  }
+
+  // gestes
+  const pts = new Map();
+  let g = null;
+  // deux doigts, ou une flèche sélectionnée qu'on déplace : on empêche le défilement de la page
+  wall.addEventListener('touchstart', e => {
+    if (s > 1.01) return;
+    if (e.touches.length >= 2) { e.preventDefault(); return; }
+    const a = e.target.closest && e.target.closest('[data-i]');
+    if (opt.edit && a && +a.dataset.i === sel) e.preventDefault();
+  }, {passive:false});
+  wall.addEventListener('pointerdown', e => {
+    if (e.target === zb) return;
+    wall.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    const wr = wall.getBoundingClientRect();
+    if (pts.size === 1) {
+      const n = toNorm(e.clientX, e.clientY), h = hit(e, n);
+      g = {mode:'tap', x0:e.clientX, y0:e.clientY, lx:e.clientX, ly:e.clientY, lt:performance.now(), vy:0, n, h, pinched:false};
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      g = g || {};
+      if (g.mode === 'drag' && opt.onDragEnd) opt.onDragEnd(true);
+      g.mode = 'pinch'; g.pinched = true;
+      g.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; g.s0 = s;
+      g.mx = (a.x + b.x) / 2 - wr.left; g.my = (a.y + b.y) / 2 - wr.top;
+      g.cx = (g.mx - X) / s; g.cy = (g.my - Y) / s;
+    }
+  });
+  wall.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !g) return;
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    const wr = wall.getBoundingClientRect();
+    if (g.mode === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      s = Math.min(8, Math.max(1, g.s0 * Math.hypot(a.x - b.x, a.y - b.y) / g.d0));
+      const mx = (a.x + b.x) / 2 - wr.left, my = (a.y + b.y) / 2 - wr.top;
+      X = mx - g.cx * s; Y = my - g.cy * s; clamp(); apply();
+      return;
+    }
+    const moved = Math.hypot(e.clientX - g.x0, e.clientY - g.y0);
+    if (g.mode === 'tap' && moved > 8) {
+      // un glissé ne pose jamais rien : il déplace une flèche déjà sélectionnée, sinon il fait défiler la photo
+      g.mode = (opt.edit && g.h && g.h.i === sel && TY[r.marks[sel]?.t]) ? 'drag' : 'pan';
+      if (g.mode === 'drag' && opt.onDragStart) opt.onDragStart();
+    }
+    if (g.mode === 'pan') {
+      // déplace la photo zoomée ; ce qui dépasse (ou photo non zoomée) fait défiler la page
+      const dx = e.clientX - g.lx, dy = e.clientY - g.ly, now = performance.now(), Yb = Y;
+      X += dx; Y += dy; clamp(); apply();
+      const rest = dy - (Y - Yb);
+      if (s > 1.01 && Math.abs(rest) > .5) window.scrollBy(0, -rest);
+      g.lx = e.clientX; g.ly = e.clientY; g.lt = now;
+    }
+    if (g.mode === 'drag') {
+      const n = toNorm(e.clientX, e.clientY), m = r.marks[sel];
+      if (g.h.rot) m.a = Math.round(Math.atan2((n.y - m.y) * H, (n.x - m.x) * W) * 180 / Math.PI);
+      else { m.x = +Math.min(1, Math.max(0, n.x)).toFixed(4); m.y = +Math.min(1, Math.max(0, n.y)).toFixed(4); }
+      drawSvg();
+    }
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (!g) return;
+    if (pts.size === 1 && g.mode === 'pinch') {
+      // il reste un doigt : on continue en déplacement
+      const [a] = [...pts.values()];
+      g.mode = 'pan'; g.lx = a.x; g.ly = a.y; g.lt = performance.now(); g.vy = 0;
+      return;
+    }
+    if (pts.size) return;
+    if (g.mode === 'tap' && !g.pinched && e.type === 'pointerup' && opt.onTap) opt.onTap(g.n, g.h);
+    if (g.mode === 'drag' && opt.onDragEnd) opt.onDragEnd(false);
+    g = null;
+  };
+  wall.addEventListener('pointerup', up);
+  wall.addEventListener('pointercancel', up);
+  wall.style.touchAction = 'pan-y';
+  wall.addEventListener('wheel', e => {
+    e.preventDefault();
+    const wr = wall.getBoundingClientRect(), mx = e.clientX - wr.left, my = e.clientY - wr.top;
+    const cx = (mx - X) / s, cy = (my - Y) / s;
+    s = Math.min(8, Math.max(1, s * Math.exp(-e.deltaY / 300)));
+    X = mx - cx * s; Y = my - cy * s; clamp(); apply();
+  }, {passive:false});
+  wall.addEventListener('dblclick', () => { s = s > 1.01 ? 1 : 2.5; clamp(); apply(); });
+  zb.onclick = e => { e.stopPropagation(); s = 1; clamp(); apply(); };
+  const ro = new ResizeObserver(fit); ro.observe(host);
+
+  img.onload = () => { ready = true; fit(); holds(); };
+  img.src = r.photo || r.thumb || '';
+  return {
+    holds, drawSvg, img, boxes:() => boxes,
+    select(i) { sel = i; drawSvg(); },
+    get ready() { return ready; }
+  };
+}
+
+
+/* ---------- petits éléments communs ---------- */
+function form(msg, {value = '', yes = 'Enregistrer', del = '', placeholder = ''} = {}) {
+  return new Promise(res => {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = `<form><p></p><input type="text" maxlength="40"><div class="row">${del ? '<button type="button" class="danger" data-a="del"></button>' : ''}<button type="button" class="ghost" data-a="0">Annuler</button><button class="pri" type="submit"></button></div></form>`;
+    m.querySelector('p').textContent = msg;
+    const inp = m.querySelector('input'); inp.value = value; inp.placeholder = placeholder;
+    m.querySelector('[type=submit]').textContent = yes;
+    if (del) m.querySelector('[data-a=del]').textContent = del;
+    const done = v => { m.remove(); res(v); };
+    m.querySelector('form').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) done({action:'ok', value:v}); };
+    // le clic qui suit un toucher sur le plan ne doit pas refermer la fenêtre tout de suite
+    const t0 = Date.now();
+    m.onclick = e => { if (Date.now() - t0 < 400) return; const a = e.target.dataset.a; if (a === 'del') done({action:'del'}); else if (a === '0' || e.target === m) done(null); };
+    document.body.append(m);
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+const dots = v => v == null ? '' : `<span class="dots" aria-label="${v.toFixed(1)} sur 5">${[1, 2, 3, 4, 5].map(i => `<i class="${v >= i - .25 ? 'on' : v >= i - .75 ? 'half' : ''}"></i>`).join('')}</span>`;
+const grade = v => v == null ? 'Pas encore notée' : v.toFixed(1).replace('.', ',') + ' / 5';
+const isNew = r => r.created && (Date.now() - new Date(r.created).getTime()) < NEW_DAYS * 864e5;
+function ago(iso) {
+  if (!iso) return '';
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
+  if (d <= 0) return 'aujourd\'hui';
+  if (d === 1) return 'hier';
+  if (d < 30) return 'il y a ' + d + ' jours';
+  return new Date(iso).toLocaleDateString('fr-FR', {day:'numeric', month:'short'});
+}
+function header(title, back, extra = '') {
+  $('#top').innerHTML = (back ? `<button class="back ghost" id="back" aria-label="Retour">←</button>` : '') +
+    `<h1><span></span>${REMOTE ? '' : '<span class="tag">démo</span>'}</h1>${extra}`;
+  $('#top h1 span').textContent = title;
+  if (back) $('#back').onclick = back;
+}
+function nav(active) {
+  const n = $('#nav');
+  if (!active) { n.hidden = true; document.body.classList.remove('hasnav'); return; }
+  n.hidden = false; document.body.classList.add('hasnav');
+  n.innerHTML = `<a href="#fil" aria-current="${active === 'fil'}">Fil</a><a href="#nouveau" class="plus">+ Voie</a><a href="#murs" aria-current="${active === 'murs'}">Murs</a>`;
+}
+async function loadAll() {
+  const [routes, walls] = await Promise.all([store.routes(), store.walls()]);
+  return {routes, walls, wallName: id => (walls.find(w => w.id === id) || {}).name || ''};
+}
+function postCard(r, wallName) {
+  const w = wallName(r.wall);
+  return `<a class="post" href="#voie-${esc(r.id)}">
+    <div class="ph"><img loading="lazy" alt="" src="${esc(r.thumb)}">${isNew(r) ? '<span class="new">Nouvelle voie</span>' : ''}</div>
+    <div class="pb"><b>${esc(r.name)}</b>
+      <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + esc(r.opener) + ' · ' : ''}${ago(r.created)}</small>
+      <small>${esc(startText(r))}</small>
+      <small class="g">${r.n ? dots(r.avg) + ' ' + grade(r.avg) + ' · ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') : 'Pas encore notée'}</small></div></a>`;
+}
+// plan de la salle : photo du plan (ou quadrillage) avec les murs posés dessus
+// plan de la salle dessiné d'après le croquis de Paul (unités du croquis)
+const SALLE = {vb:[40, 30, 620, 570],
+  walls:[[232,110,600,110],[600,110,600,368],[597,475,597,562],[182,562,597,562],[182,375,182,562],[100,375,182,375],[100,228,100,375]],
+  open:[[100,110,232,110],[100,110,100,215],[597,368,597,475]]};
+function salleSvg() {
+  const [x0, y0, w, h] = SALLE.vb, ln = (a, c, sw) => a.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`).join('');
+  return `<svg class="salle" viewBox="${x0} ${y0} ${w} ${h}" aria-hidden="true"><path d="M100 110H600V562H182V375H100Z" fill="#262b30"/>${ln(SALLE.open, '#5b636b', 6)}${ln(SALLE.walls, '#f3f1ea', 8)}
+    <text x="104" y="92" fill="#ff6b5b" font-family="Barlow,sans-serif" font-weight="600" font-size="30">Entrée</text></svg>`;
+}
+// ramène un point (0..1) sur le mur dessiné le plus proche, s'il est assez près
+function snapSalle(x, y) {
+  const [x0, y0, w, h] = SALLE.vb, X = x0 + x * w, Y = y0 + y * h;
+  let best = null, bd = 45;
+  for (const [x1, y1, x2, y2] of SALLE.walls) {
+    const dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((X - x1) * dx + (Y - y1) * dy) / (dx * dx + dy * dy)));
+    const px = x1 + t * dx, py = y1 + t * dy, d = Math.hypot(X - px, Y - py);
+    if (d < bd) { bd = d; best = [px, py]; }
+  }
+  return best ? {x:+((best[0] - x0) / w).toFixed(4), y:+((best[1] - y0) / h).toFixed(4)} : {x, y};
+}
+function planHtml(plan, walls, routes, big) {
+  const cnt = id => routes.filter(r => r.wall === id).length;
+  return `<div class="plan${big ? ' big' : ''}${plan ? '' : ' drawn'}" id="plan">${plan ? `<img alt="Plan de la salle" src="${esc(plan)}">` : salleSvg()}
+    ${walls.map(w => `<button class="pin${w.x > .8 ? ' r' : w.x < .2 ? ' l' : ''}" data-w="${esc(w.id)}" style="left:${w.x * 100}%;top:${w.y * 100}%">${esc(w.name)}<em>${cnt(w.id)}</em></button>`).join('')}
+    ${!walls.length ? `<p class="planhint">${big ? 'Les murs ne sont pas encore nommés.' : 'Aucun mur pour l\'instant.'}</p>` : ''}</div>`;
+}
+
+/* ---------- vues ---------- */
+let dirty = false;
+
+function viewLogin() {
+  header('Blocs'); nav(null);
+  $('#app').innerHTML = `<form class="login" id="f"><h2>Nos blocs</h2>
+    <p>Entre ta bucque pour ouvrir ton compte.</p>
+    <input type="text" id="b" maxlength="30" placeholder="Ta bucque" aria-label="Ta bucque" autocomplete="username" required value="${esc(myBucque)}">
+    <button class="pri" type="submit">Entrer</button>
+    <p>Première fois ? Ton compte est créé avec ta bucque.</p>
+    ${REMOTE ? '' : '<p>Mode démo : les comptes et les voies restent sur cet appareil.</p>'}</form>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const bq = $('#b').value.trim(), f = $('#f');
+    if (!bq) return toast('Indique ta bucque');
+    f.classList.add('busy');
+    try {
+      if (!await store.exists(bq) && !await ask(`Aucun compte « ${bq} ». Le créer ?`, 'Créer mon compte')) { f.classList.remove('busy'); return; }
+      const d = await store.login(bq);
+      setSession(d.token, d.bucque);
+      route();
+    } catch (err) { toast(err.message); }
+    f.classList.remove('busy');
+  };
+}
+function logout(silent) { if (!silent) store.logout(); setSession('', myBucque); location.hash = ''; route(); }
+
+let query = '';
+async function viewFeed() {
+  header('Blocs', null, '<button class="ghost" id="out" aria-label="Se déconnecter"></button>'); nav('fil');
+  $('#out').textContent = myBucque || 'Compte';
+  $('#out').onclick = async () => { if (await ask(`Connecté en tant que « ${myBucque} ». Se déconnecter ?`, 'Se déconnecter')) logout(); };
+  $('#app').innerHTML = '<p class="hint">Chargement…</p>';
+  let D, plan = null;
+  try { [D, plan] = await Promise.all([loadAll(), store.plan()]); } catch (e) { toast(e.message); D = {routes:[], walls:[], wallName:() => ''}; }
+  const routes = D.routes.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  $('#app').innerHTML = `<section class="sec"><div class="sh"><h2>La salle</h2><a href="#murs">Voir les murs</a></div>${planHtml(plan, D.walls, routes, false)}</section>
+    <section class="sec"><div class="sh"><h2>Ajoutées récemment</h2></div>
+    <input type="search" id="q" placeholder="Chercher une voie ou un mur" aria-label="Chercher" value="${esc(query)}"><div id="feed"></div></section>`;
+  $('#plan').onclick = e => { const p = e.target.closest('.pin'); if (p) location.hash = 'mur-' + p.dataset.w; else location.hash = 'murs'; };
+  const paint = () => {
+    const q = query.trim().toLowerCase();
+    const rows = routes.filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
+    $('#feed').innerHTML = !routes.length
+      ? `<div class="empty"><p>Aucune voie pour l'instant.<br>${D.walls.length ? 'Ajoutez la première avec « + Voie ».' : 'Commencez par nommer les murs sur le plan, puis ajoutez une voie.'}</p></div>`
+      : rows.length ? rows.map(r => postCard(r, D.wallName)).join('') : '<p class="empty">Rien ne correspond.</p>';
+  };
+  $('#q').oninput = e => { query = e.target.value; paint(); };
+  paint();
+}
+
+async function viewWalls() {
+  header('Murs', null); nav('murs');
+  $('#app').innerHTML = '<p class="hint">Chargement…</p>';
+  let D, plan = null;
+  try { [D, plan] = await Promise.all([loadAll(), store.plan()]); } catch (e) { toast(e.message); return; }
+  let editing = false;
+  const paint = () => {
+    $('#app').innerHTML = `${planHtml(plan, D.walls, D.routes, true)}
+      <p class="hint" id="ph">Touchez un mur pour voir ses voies.</p>
+      <div class="walls">${D.walls.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(w => {
+        const n = D.routes.filter(r => r.wall === w.id).length;
+        return `<a href="#mur-${esc(w.id)}"><b>${esc(w.name)}</b><span>${n} ${n > 1 ? 'voies' : 'voie'}</span></a>`; }).join('')}
+        </div>`;
+    bindPlan();
+  };
+  function bindPlan() {
+    const el = $('#plan');
+    let d = null;
+    el.onpointerdown = e => { d = {x0:e.clientX, y0:e.clientY}; };
+    el.onpointerup = async e => {
+      const pin = e.target.closest('.pin'), st = d; d = null;
+      if (pin) {
+        if (!editing) location.hash = 'mur-' + pin.dataset.w;
+        else toast('Ce mur est déjà nommé, son nom ne peut plus changer');
+        return;
+      }
+      if (!editing || !st || Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 8) return;
+      const b = el.getBoundingClientRect();
+      let x = +Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)).toFixed(4), y = +Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)).toFixed(4);
+      if (!plan) ({x, y} = snapSalle(x, y));
+      const a = await form('Nom du mur (définitif)', {yes:'Nommer', placeholder:'Ex. Dévers, Dalle, Mur du fond'});
+      if (!a) return;
+      try { await store.addWall({name:a.value, x, y}); D = await loadAll(); paint(); } catch (err) { toast(err.message); }
+    };
+  }
+  paint();
+}
+
+async function viewWall(id) {
+  header('Mur', () => location.hash = 'murs'); nav('murs');
+  $('#app').innerHTML = '<p class="hint">Chargement…</p>';
+  let D; try { D = await loadAll(); } catch (e) { toast(e.message); return; }
+  const w = D.walls.find(v => v.id === id);
+  if (!w) { $('#app').innerHTML = '<p class="empty">Ce mur n\'existe plus.</p>'; return; }
+  header(w.name, () => location.hash = 'murs');
+  const rows = D.routes.filter(r => (r.wall || null) === w.id).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  $('#app').innerHTML = `<p class="hint">${rows.length} ${rows.length > 1 ? 'voies' : 'voie'} sur ce mur.</p>
+    ${rows.map(r => postCard(r, () => '')).join('') || '<p class="empty">Aucune voie sur ce mur pour l\'instant.</p>'}
+    ${w.id ? `<div class="row"><a class="btn pri" href="#nouveau-${esc(w.id)}">+ Nouvelle voie sur ce mur</a></div>` : ''}`;
+}
+
+// retour toujours vers l'accueil (l'historique du navigateur n'est pas fiable dans l'aperçu)
+function goHome() { if (location.hash === '#fil') route(); else location.hash = 'fil'; }
+async function viewRoute(id) {
+  header('Voie', goHome); nav('fil');
+  $('#app').innerHTML = '<p class="hint">Chargement…</p>';
+  let r, walls = [];
+  try { [r, walls] = await Promise.all([store.route(id), store.walls()]); } catch (e) { toast(e.message); }
+  if (!r) { $('#app').innerHTML = '<p class="empty">Cette voie n\'existe plus.</p>'; return; }
+  const wall = walls.find(w => w.id === r.wall);
+  header(r.name, goHome, !r.mine ? '' :
+    '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
+  $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
+    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}<span class="chip start">${esc(startText(r))}</span><span class="chip">${holdCount(r)} prises</span></div>
+    <div id="wallhost"></div>
+    <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
+    <section class="rate" id="rate"></section>`;
+  makeWall($('#wallhost'), r, {maxH:.7});
+  if (r.mine) {
+  $('#more').onclick = e => { e.stopPropagation(); $('#toast').classList.remove('on'); const p = $('#pop'); p.hidden = !p.hidden; $('#more').setAttribute('aria-expanded', !p.hidden); };
+  document.addEventListener('click', () => { const p = $('#pop'); if (p) p.hidden = true; }, {once:true});
+  $('#ed').onclick = () => location.hash = 'modifier-' + r.id;
+  $('#del').onclick = async () => {
+    if (!await ask(`Supprimer « ${r.name} » pour tout le groupe ?`, 'Supprimer')) return;
+    try { await store.removeRoute(r.id); toast('Voie supprimée'); location.hash = 'fil'; } catch (e) { toast(e.message); }
+  };
+  }
+  paintRate(r);
+}
+function paintRate(r) {
+  const el = $('#rate'); if (!el) return;
+  const mine = r.ascents.find(a => bkey(a.bucque) === meKey());
+  el.innerHTML = `<div class="avg"><div><b>${grade(r.avg)}</b>${dots(r.avg)}</div><span>${r.n ? 'Difficulté moyenne, ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') : 'Difficulté de 1 (facile) à 5 (dur)'}</span></div>
+    <h3>${mine ? 'Ta note' : 'Tu l\'as faite ? Note-la'}</h3>
+    <p class="glabel">Difficulté</p>
+    <div class="grades" role="group" aria-label="Difficulté">${[1, 2, 3, 4, 5].map(g => `<button data-g="${g}" aria-pressed="${mine && mine.grade === g}">${g}</button>`).join('')}</div>
+    ${mine ? '<button class="ghost small" id="unr">Retirer ma note</button>' : ''}
+    <h3>Ils l'ont faite</h3>
+    <ul class="who">${r.ascents.map(a => `<li><b>${esc(a.bucque)}</b><span>${dots(a.grade)} ${a.grade}/5</span></li>`).join('') || '<li class="none">Personne pour l\'instant.</li>'}</ul>`;
+  const reload = async () => { try { const n = await store.route(r.id); if (n) { Object.assign(r, n); paintRate(r); } } catch (e) { toast(e.message); } };
+  el.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
+    try { await store.rate(r.id, +b.dataset.g); toast('Note enregistrée'); reload(); } catch (e) { toast(e.message); }
+  });
+  if ($('#unr')) $('#unr').onclick = async () => { try { await store.unrate(r.id); reload(); } catch (e) { toast(e.message); } };
+}
+
+async function viewEdit(id, presetWall) {
+  let r = {id:null, name:'', sit:false, wall:presetWall || null, marks:[], photo:'', thumb:'', photoChanged:false}, walls = [];
+  try {
+    walls = await store.walls();
+    if (id) { const got = await store.route(id); if (got) r = {...got, marks:got.marks.map(m => ({...m})), photoChanged:false}; }
+  } catch (e) { toast(e.message); }
+  if (id && !r.mine) { toast('Seul l\'ouvreur peut modifier cette voie'); location.hash = 'voie-' + id; return; }
+  if (!id) r.opener = myBucque;
+  dirty = false; nav(null);
+  let tool = 'hold', sel = -1, hist = [], W = null, fileMode = 'new';
+  const leave = async () => { if (!dirty || await ask('Quitter sans enregistrer ?', 'Quitter')) { dirty = false; location.hash = r.id ? 'voie-' + r.id : 'fil'; } };
+  header(id ? 'Modifier la voie' : 'Nouvelle voie', leave);
+  const app = $('#app');
+
+  const TOOLS = [{t:'hold', label:'Prise', icon:() => holdIcon()}, ...ARROWS.map(o => ({t:o.t, label:o.label, icon:() => iconSvg(o)}))];
+  function paint() {
+    app.innerHTML = `<input type="text" id="n" placeholder="Nom de la voie" aria-label="Nom de la voie" maxlength="80">
+      <p class="hint">Ouvreur : ${esc(r.opener || myBucque)}</p>
+      <p class="glabel">Mur (obligatoire)</p>
+      <div class="wallpick" role="group" aria-label="Mur">${walls.length ? walls.map(w => `<button data-w="${esc(w.id)}" aria-pressed="${w.id === r.wall}">${esc(w.name)}</button>`).join('') : '<span class="hint">Aucun mur nommé pour l\'instant : nommez d\'abord les murs dans « Murs ».</span>'}</div>
+      <div id="zone"></div>`;
+    $('#n').value = r.name;
+    $('#n').oninput = e => { r.name = e.target.value; dirty = true; };
+    app.querySelectorAll('.wallpick button').forEach(b => b.onclick = () => {
+      r.wall = b.dataset.w; dirty = true;
+      app.querySelectorAll('.wallpick button').forEach(x => x.setAttribute('aria-pressed', x.dataset.w === r.wall));
+    });
+    paintZone();
+  }
+  function paintZone() {
+    const z = $('#zone');
+    if (!r.photo) {
+      z.innerHTML = `<div class="pick"><p>Prenez la voie en photo, de face. Si elle est trop large, vous pourrez ajouter d'autres photos à droite.</p><button class="pri" id="ph">Prendre ou choisir une photo</button></div>`;
+      $('#ph').onclick = () => { fileMode = 'new'; $('#file').click(); };
+      return;
+    }
+    z.innerHTML = `<div class="tools" role="toolbar" aria-label="Que poser">${TOOLS.map(o => `<button data-t="${o.t}" aria-pressed="${o.t === tool}">${o.icon()}${o.label}</button>`).join('')}</div>
+      <div id="wallhost"></div>
+      <div id="selbar"></div>
+      <p class="hint">Touchez chaque prise de la voie : elle est entourée. Pincez pour zoomer. Glisser fait défiler et ne pose rien. Touchez une prise ou une flèche posée pour la régler.</p>
+      <label class="check"><input type="checkbox" id="sit"${r.sit ? ' checked' : ''}> Départ assis</label>
+      <div class="chip start" id="st" style="display:inline-block"></div>
+      <div class="row"><button class="ghost" id="right">+ Photo à droite</button><button class="ghost" id="undo">Annuler</button><button class="ghost" id="re">Refaire les photos</button></div>
+      <div class="row"><button class="pri" id="save" style="min-height:52px;font-size:18px">Publier</button></div>`;
+    z.querySelectorAll('.tools button').forEach(b => b.onclick = () => { tool = b.dataset.t; z.querySelectorAll('.tools button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('#sit').onchange = e => { r.sit = e.target.checked; dirty = true; status(); };
+    $('#undo').onclick = () => { if (!hist.length) return toast('Rien à annuler'); r.marks = hist.pop(); sel = -1; W.select(-1); W.holds(); status(); };
+    $('#re').onclick = () => { fileMode = 'new'; $('#file').click(); };
+    $('#right').onclick = () => { fileMode = 'right'; $('#file').click(); };
+    $('#save').onclick = save;
+    W = makeWall($('#wallhost'), r, {edit:true, maxH:.62, onTap, onDragStart: () => push(), onDragEnd: () => status()});
+    status();
+  }
+  function onTap(n, h) {
+    // avec un outil flèche, toucher une prise entourée pose la flèche dessus (le départ est souvent sur une prise)
+    if (h && (tool === 'hold' || TY[r.marks[h.i].t])) { sel = sel === h.i ? -1 : h.i; W.select(sel); status(); return; }
+    if (n.x < 0 || n.y < 0 || n.x > 1 || n.y > 1) return;
+    push();
+    if (tool === 'hold') r.marks.push({t:'hold', x:+n.x.toFixed(4), y:+n.y.toFixed(4), k:0});
+    else {
+      const img = W.img, Wd = 1000 * img.naturalWidth / img.naturalHeight, X = n.x * Wd, Y = n.y * 1000;
+      let a = Math.atan2(500 - Y, Wd / 2 - X) * 180 / Math.PI;
+      if (Math.hypot(Wd / 2 - X, 500 - Y) < 120) a = 135;
+      r.marks.push({t:tool, x:+n.x.toFixed(4), y:+n.y.toFixed(4), a:Math.round(a)});
+    }
+    sel = r.marks.length - 1;
+    W.select(sel);
+    if (tool === 'hold') W.holds();
+    status();
+  }
+  function status() {
+    const st = $('#st'); if (st) st.textContent = startText(r) + ' · ' + holdCount(r) + ' prises';
+    const sb = $('#selbar'); if (!sb) return;
+    const m = r.marks[sel];
+    if (!m) { sb.innerHTML = ''; return; }
+    if (m.t === 'hold') {
+      sb.innerHTML = `<div class="sel"><span>Prise</span><button class="ghost" id="sm" aria-label="Cercle plus petit">Plus petit</button><button class="ghost" id="bg" aria-label="Cercle plus grand">Plus grand</button><button class="danger" id="rm">Effacer</button></div>`;
+      $('#sm').onclick = () => { if ((m.k || 0) <= -8) return toast('C\'est le plus petit cercle'); push(); m.k = (m.k || 0) - 1; W.holds(); };
+      $('#bg').onclick = () => { if ((m.k || 0) >= 4) return toast('C\'est le plus grand cercle'); push(); m.k = (m.k || 0) + 1; W.holds(); };
+    } else {
+      sb.innerHTML = `<div class="sel"><span>Flèche ${esc(TY[m.t].label.toLowerCase())}</span>
+        <button class="ghost" id="rl" aria-label="Tourner à gauche">↺</button><button class="ghost" id="rr" aria-label="Tourner à droite">↻</button>
+        <button class="danger" id="rm">Effacer</button></div>`;
+      $('#rl').onclick = () => { push(); m.a -= 30; W.drawSvg(); };
+      $('#rr').onclick = () => { push(); m.a += 30; W.drawSvg(); };
+    }
+    $('#rm').onclick = () => { push(); const wasHold = m.t === 'hold'; r.marks.splice(sel, 1); sel = -1; W.select(-1); if (wasHold) W.holds(); status(); };
+  }
+  function push() { hist.push(r.marks.map(m => ({...m}))); if (hist.length > 50) hist.shift(); dirty = true; }
+  $('#file').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    toast('Préparation de la photo…');
+    try {
+      const img = await loadImage(f);
+      if (fileMode === 'right' && r.photo) {
+        const old = W.img, oh = old.naturalHeight, ow = old.naturalWidth;
+        let h = Math.min(1400, oh, img.height), wa = ow * h / oh, wb = img.width * h / img.height, gap = 6;
+        const k = Math.min(1, 5000 / (wa + gap + wb));
+        h = Math.round(h * k); wa = Math.round(wa * k); wb = Math.round(wb * k);
+        const c = document.createElement('canvas'); c.width = wa + gap + wb; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, h);
+        g.drawImage(old, 0, 0, wa, h); g.drawImage(img, wa + gap, 0, wb, h);
+        push();
+        r.marks.forEach(m => { m.x = +(m.x * wa / c.width).toFixed(4); });
+        r.photo = c.toDataURL('image/jpeg', .82);
+      } else {
+        r.photo = shrink(img, 1600, .82);
+        if (r.marks.length && await ask('Garder les prises et flèches déjà posées ?', 'Garder') === false) r.marks = [];
+        hist = [];
+      }
+      r.photoChanged = true; dirty = true; sel = -1;
+      paintZone();
+    } catch (err) { toast('Impossible de lire cette photo'); }
+  };
+  async function save() {
+    r.name = r.name.trim();
+    if (!r.name) { $('#n').focus(); return toast('Donnez un nom à la voie'); }
+    if (!r.wall) { app.querySelector('.wallpick').scrollIntoView({block:'center'}); return toast('Choisissez le mur de la voie'); }
+    if (!holdCount(r) && !await ask('Aucune prise entourée. Publier quand même ?', 'Publier')) return;
+    const b = $('#save'); b.classList.add('busy'); b.textContent = 'Envoi…';
+    try {
+      W.select(-1); W.holds();
+      const bx = W.boxes();
+      r.thumb = shrink(W.img, 720, .74, (g, w, h) => {
+        for (const bb of Object.values(bx)) {
+          const e = ell(bb, w * 1000 / h, 1000), k = h / 1000;
+          g.beginPath(); g.ellipse(e.cx * k, e.cy * k, e.rx * k, e.ry * k, 0, 0, Math.PI * 2);
+          g.strokeStyle = '#111'; g.lineWidth = Math.max(4, h / 80); g.stroke();
+          g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, h / 180); g.stroke();
+        }
+      });
+      const nid = await store.saveRoute(r);
+      dirty = false; toast(id ? 'Voie mise à jour' : 'Voie publiée');
+      location.hash = 'voie-' + (nid || r.id);
+    } catch (e) { toast(e.message); b.classList.remove('busy'); b.textContent = 'Publier'; }
+  }
+  paint();
+}
+
+/* ---------- routage ---------- */
+async function route() {
+  const h = location.hash.slice(1);
+  window.scrollTo(0, 0);
+  if (!token) return viewLogin();
+  await migrateDemo();
+  if (h.startsWith('voie-')) return viewRoute(h.slice(5));
+  if (h.startsWith('modifier-')) return viewEdit(h.slice(9));
+  if (h.startsWith('nouveau-')) return viewEdit(null, h.slice(8));
+  if (h === 'nouveau') return viewEdit(null);
+  if (h.startsWith('mur-')) return viewWall(h.slice(4));
+  if (h === 'murs') return viewWalls();
+  return viewFeed();
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+route();
+
+try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
+</script>
+</body>
+</html>
