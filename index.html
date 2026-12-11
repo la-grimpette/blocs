@@ -795,10 +795,10 @@ function viewProfile(me) {
   $('#app').innerHTML = `<form class="login" id="pf"><h2>Bienvenue ${esc(me.bucque)}</h2>
     <p>Complète ton profil : il s'affichera après ta bucque.</p>
     <label class="flab" for="fa">La fam's</label>
-    <input type="text" id="fa" maxlength="20" placeholder="Ex. 8" required value="${esc(me.fams || '')}">
-    <p class="fhint">Pas de micro si voüp's<br>Pas de lar's</p>
+    <input type="text" id="fa" maxlength="20" placeholder="Ex: 8 pas lar's" required value="${esc(me.fams || '')}">
+    <p class="fhint">Pas de micro si voüp's</p>
     <label class="flab" for="pr">La prom's</label>
-    <input type="text" id="pr" maxlength="20" placeholder="Ex. 226🚀" required value="${esc(me.proms || '')}">
+    <input type="text" id="pr" maxlength="20" placeholder="Ex: 226 🚀" required value="${esc(me.proms || '')}">
     <p class="fhint" id="pv"></p>
     <button class="pri" type="submit">Valider</button></form>`;
   const pv = () => { $('#pv').textContent = 'Tu apparaîtras comme : ' + [me.bucque, $('#fa').value.trim(), $('#pr').value.trim()].filter(Boolean).join(' '); };
