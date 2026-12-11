@@ -683,7 +683,7 @@ function postCard(r, wallName) {
     <div class="ph"><img loading="lazy" alt="" src="${esc(r.thumb)}">${isNew(r) ? '<span class="new">Nouvelle voie</span>' : ''}</div>
     <div class="pb"><b>${esc(r.name)}</b>
       <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + esc(r.opener) + ' · ' : ''}${ago(r.created)}</small>
-      <small class="g">${r.n ? dots(r.avg) + ' ' + grade(r.avg) + ' · ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ` · <span class="fl" aria-label="${r.nFlash} flash">🚀 ${r.nFlash}</span>` : '') : 'Pas encore notée'}</small></div></a>`;
+      <small class="g">${r.n ? dots(r.avg) + ' ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ` · <span class="fl" aria-label="${r.nFlash} flash">🚀 ${r.nFlash}</span>` : '') : 'Pas encore notée'}</small></div></a>`;
 }
 // plan de la salle : photo du plan (ou quadrillage) avec les murs posés dessus
 // plan de la salle dessiné d'après le croquis de Paul (unités du croquis)
