@@ -219,6 +219,7 @@ function setSession(t, b) {
   try { if (token) { localStorage.setItem(KEY_SESSION, token); localStorage.setItem(KEY_BUCQUE, myBucque); } else localStorage.removeItem(KEY_SESSION); } catch (e) {}
 }
 const meKey = () => bkey(myBucque || '');
+try { localStorage.removeItem('blocs-device-bucque'); } catch (e) {}
 // fam's et prom's de chacun, affichées après la bucque : « Flash'MA'k8 8 226 »
 let PEOPLE = null;
 async function loadPeople() { try { const l = await store.people(); PEOPLE = {}; for (const u of l || []) PEOPLE[u.bucque_key] = u; } catch (e) { PEOPLE = null; } }
