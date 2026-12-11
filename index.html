@@ -116,7 +116,11 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .post{display:block;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;margin-top:12px}
 .post .ph{position:relative;background:#000}
 .cm{margin:6px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
-.cm.big{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:16px}
+.cm.big{background:rgba(255,140,40,.14);border:1px solid #ff8c28;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:16px}
+.cm.big p{margin:4px 0 0;color:#ffb36b}
+.optag{display:inline-block;background:#ff8c28;color:#1c2024;font-weight:700;font-size:12px;padding:1px 8px;border-radius:99px}
+.clist li.op{background:rgba(255,140,40,.14);border:1px solid #ff8c28;border-radius:12px;padding:10px 12px;margin:6px 0}
+.clist li.op p{color:#ffb36b}
 .cmlab{display:block;margin:14px 0 6px;color:var(--mute);font-size:14px}
 #cm{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:inherit;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
 .post img{display:block;width:100%;max-height:62vh;object-fit:contain;background:#000;aspect-ratio:auto}
@@ -871,7 +875,7 @@ async function viewRoute(id) {
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
     ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
-    ${r.comment ? `<p class="cm big">${esc(r.comment)}</p>` : ''}
+    ${r.comment ? `<div class="cm big"><span class="optag">Ouvreur</span><p>${esc(r.comment)}</p></div>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
     <section class="rate" id="rate"></section>
@@ -895,7 +899,7 @@ async function paintComments(r) {
   try { list = await store.comments(r.id) || []; } catch (e) { err = e.message; }
   if (!$('#coms')) return;
   el.innerHTML = `<h3>Commentaires</h3>
-    <ul class="clist">${list.map(c => `<li><div><b>${esc(c.bucque)}</b><small>${ago(c.created_at)}</small>${c.mine ? `<button class="ghost small cdel" data-id="${esc(c.id)}" aria-label="Supprimer mon commentaire">Supprimer</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') || `<li class="none">${err ? 'Commentaires indisponibles pour l\'instant.' : 'Pas encore de commentaire.'}</li>`}</ul>
+    <ul class="clist">${list.map(c => `<li${r.opener && bkey(c.bucque) === bkey(r.opener) ? ' class="op"' : ''}><div><b>${esc(c.bucque)}</b>${r.opener && bkey(c.bucque) === bkey(r.opener) ? '<span class="optag">Ouvreur</span>' : ''}<small>${ago(c.created_at)}</small>${c.mine ? `<button class="ghost small cdel" data-id="${esc(c.id)}" aria-label="Supprimer mon commentaire">Supprimer</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') || `<li class="none">${err ? 'Commentaires indisponibles pour l\'instant.' : 'Pas encore de commentaire.'}</li>`}</ul>
     <textarea id="cnew" maxlength="500" rows="2" placeholder="Laisser un commentaire (facultatif)"></textarea>
     <div class="row"><button class="pri" id="csend">Envoyer</button></div>`;
   $('#csend').onclick = async () => {
