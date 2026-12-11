@@ -94,6 +94,15 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .check.flash small{color:var(--mute)}
 .fl{white-space:nowrap}
 .flby{margin:0 0 8px}
+.coms{margin-top:22px}
+.clist{list-style:none;padding:0;margin:0 0 12px}
+.clist li{border-top:1px solid var(--line);padding:10px 0}
+.clist li>div{display:flex;align-items:center;gap:8px}
+.clist li small{color:var(--mute)}
+.clist .cdel{margin-left:auto}
+.clist p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.clist .none{color:var(--mute)}
+#cnew{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:inherit;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px}
 .cats button{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px;width:100%}
 .cats button b{font-size:clamp(13px,3.8vw,15px);line-height:1.2;width:100%;text-align:center}
@@ -234,19 +243,22 @@ const Remote = {
   addWall: w => rpc('add_wall', {p_name:w.name, p_x:w.x, p_y:w.y}),
   plan: () => rpc('get_plan', {}),
   rate: (id, g, f, was) => rpc('rate_route', {p_route:id, p_grade:g, ...(f || was ? {p_flash:!!f} : {})}),
-  unrate: id => rpc('unrate_route', {p_route:id})
+  unrate: id => rpc('unrate_route', {p_route:id}),
+  comments: id => rpc('list_comments', {p_route:id}),
+  addComment: (id, body) => rpc('add_comment', {p_route:id, p_body:body}),
+  delComment: id => rpc('delete_comment', {p_id:id})
 };
 
 // Mode démo : IndexedDB (ou mémoire si indisponible)
-const mem = {routes:new Map(), walls:new Map(), ascents:new Map(), meta:new Map(), users:new Map()};
+const mem = {routes:new Map(), walls:new Map(), ascents:new Map(), meta:new Map(), users:new Map(), comments:new Map()};
 let dbp = null;
 function db() {
   if (!dbp) dbp = new Promise((ok, ko) => {
     try {
-      const q = indexedDB.open('blocs-demo', 3);
+      const q = indexedDB.open('blocs-demo', 4);
       q.onupgradeneeded = () => {
         const d = q.result;
-        for (const n of ['routes', 'walls', 'ascents', 'users']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:'id'});
+        for (const n of ['routes', 'walls', 'ascents', 'users', 'comments']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:'id'});
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', {keyPath:'k'});
       };
       q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error);
@@ -302,7 +314,10 @@ const Local = {
   addWall: async w => { const v = {id:uid(), name:w.name, x:w.x, y:w.y}; await L.put('walls', v); return v.id; },
   plan: async () => (await L.get('meta', 'plan'))?.v || null,
   rate: (id, g, f) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, flash:!!f, at:new Date().toISOString()}),
-  unrate: id => L.del('ascents', id + '|' + meKey())
+  unrate: id => L.del('ascents', id + '|' + meKey()),
+  comments: async id => (await L.all('comments')).filter(c => c.route === id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(c => ({...c, mine:c.owner === meKey()})),
+  addComment: async (id, body) => { body = body.trim().slice(0, 500); if (!body) throw new Error('Commentaire vide'); const c = {id:uid(), route:id, bucque:myBucque, owner:meKey(), body, created_at:new Date().toISOString()}; await L.put('comments', c); return c.id; },
+  delComment: async id => { const c = await L.get('comments', id); if (!c || c.owner !== meKey()) throw new Error('Tu ne peux supprimer que tes commentaires'); await L.del('comments', id); }
 };
 const store = REMOTE ? Remote : Local;
 // Aperçu seulement : les voies créées avant les comptes et les murs définitifs
@@ -664,7 +679,6 @@ function postCard(r, wallName) {
     <div class="ph"><img loading="lazy" alt="" src="${esc(r.thumb)}">${isNew(r) ? '<span class="new">Nouvelle voie</span>' : ''}</div>
     <div class="pb"><b>${esc(r.name)}</b>
       <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + esc(r.opener) + ' · ' : ''}${ago(r.created)}</small>
-      <small>${esc(startText(r))}</small>
       <small class="g">${r.n ? dots(r.avg) + ' ' + grade(r.avg) + ' · ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ` · <span class="fl" aria-label="${r.nFlash} flash">🚀 ${r.nFlash}</span>` : '') : 'Pas encore notée'}</small></div></a>`;
 }
 // plan de la salle : photo du plan (ou quadrillage) avec les murs posés dessus
@@ -860,7 +874,8 @@ async function viewRoute(id) {
     ${r.comment ? `<p class="cm big">${esc(r.comment)}</p>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
-    <section class="rate" id="rate"></section>`;
+    <section class="rate" id="rate"></section>
+    <section class="coms" id="coms"></section>`;
   makeWall($('#wallhost'), r, {maxH:.7});
   if (r.mine) {
   $('#more').onclick = e => { e.stopPropagation(); $('#toast').classList.remove('on'); const p = $('#pop'); p.hidden = !p.hidden; $('#more').setAttribute('aria-expanded', !p.hidden); };
@@ -872,6 +887,26 @@ async function viewRoute(id) {
   };
   }
   paintRate(r);
+  paintComments(r);
+}
+async function paintComments(r) {
+  const el = $('#coms'); if (!el) return;
+  let list = [], err = '';
+  try { list = await store.comments(r.id) || []; } catch (e) { err = e.message; }
+  if (!$('#coms')) return;
+  el.innerHTML = `<h3>Commentaires</h3>
+    <ul class="clist">${list.map(c => `<li><div><b>${esc(c.bucque)}</b><small>${ago(c.created_at)}</small>${c.mine ? `<button class="ghost small cdel" data-id="${esc(c.id)}" aria-label="Supprimer mon commentaire">Supprimer</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') || `<li class="none">${err ? 'Commentaires indisponibles pour l\'instant.' : 'Pas encore de commentaire.'}</li>`}</ul>
+    <textarea id="cnew" maxlength="500" rows="2" placeholder="Laisser un commentaire (facultatif)"></textarea>
+    <div class="row"><button class="pri" id="csend">Envoyer</button></div>`;
+  $('#csend').onclick = async () => {
+    const v = $('#cnew').value.trim(); if (!v) { $('#cnew').focus(); return toast('Écris ton commentaire'); }
+    const b = $('#csend'); b.disabled = true;
+    try { await store.addComment(r.id, v); toast('Commentaire publié'); paintComments(r); } catch (e) { toast(e.message); b.disabled = false; }
+  };
+  el.querySelectorAll('.cdel').forEach(b => b.onclick = async () => {
+    if (!await ask('Supprimer ton commentaire ?', 'Supprimer')) return;
+    try { await store.delComment(b.dataset.id); paintComments(r); } catch (e) { toast(e.message); }
+  });
 }
 function paintRate(r) {
   const el = $('#rate'); if (!el) return;
