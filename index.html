@@ -870,7 +870,7 @@ async function viewRoute(id) {
   header(r.name, goHome, !r.mine ? '' :
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
-    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}<span class="chip start">${esc(startText(r))}</span><span class="chip">${holdCount(r)} prises</span>${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
+    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
     ${r.comment ? `<p class="cm big">${esc(r.comment)}</p>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
