@@ -105,7 +105,7 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .clist p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .clist .none{color:var(--mute)}
 #cnew{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:inherit;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
-.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px}
+.cats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 18px}
 .cats button{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px;width:100%}
 .cats button b{font-size:clamp(13px,3.8vw,15px);line-height:1.2;width:100%;text-align:center}
 .cats button small{color:var(--mute);font-size:12px}
@@ -238,7 +238,7 @@ async function rpc(fn, body) {
   }
   return data;
 }
-const fromRow = r => r && ({id:r.id, name:r.name, comment:r.comment || '', sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
+const fromRow = r => r && ({id:r.id, name:r.name, comment:r.comment || '', noShoes:!!r.no_shoes, sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
   created:r.created_at, updated:r.updated_at, avg:r.avg_grade == null ? null : +r.avg_grade, n:r.n_ascents || 0, nFlash:r.n_flash || 0, ascents:r.ascents || []});
 
 const Remote = {
@@ -248,7 +248,7 @@ const Remote = {
   savePush: sub => rpc('save_push', {p_sub:sub}),
   routes: async () => (await rpc('list_routes', {})).map(fromRow),
   route: async id => fromRow((await rpc('get_route', {p_id:id}))[0]),
-  saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null, ...((r.comment || '').trim() || r.hadComment ? {p_comment:(r.comment || '').trim()} : {})}),
+  saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null, ...((r.comment || '').trim() || r.hadComment ? {p_comment:(r.comment || '').trim()} : {}), ...(r.noShoes || r.hadNoShoes ? {p_no_shoes:!!r.noShoes} : {})}),
   removeRoute: id => rpc('delete_route', {p_id:id}),
   walls: () => rpc('list_walls', {}),
   addWall: w => rpc('add_wall', {p_name:w.name, p_x:w.x, p_y:w.y}),
@@ -313,7 +313,7 @@ const Local = {
     const old = r.id ? await L.get('routes', r.id) : null, now = new Date().toISOString();
     if (old && old.owner !== meKey()) throw new Error('Seul l\'ouvreur peut modifier cette voie');
     if (!r.wall) throw new Error('Choisissez un mur');
-    const v = {id:r.id || uid(), name:r.name, comment:(r.comment || '').trim(), sit:!!r.sit, wall:r.wall, opener:old ? old.opener : myBucque, owner:old ? old.owner : meKey(),
+    const v = {id:r.id || uid(), name:r.name, comment:(r.comment || '').trim(), noShoes:!!r.noShoes, sit:!!r.sit, wall:r.wall, opener:old ? old.opener : myBucque, owner:old ? old.owner : meKey(),
       marks:r.marks, thumb:r.thumb || old?.thumb, photo:r.photo || old?.photo, created:old?.created || now, updated:now};
     await L.put('routes', v); return v.id;
   },
@@ -660,8 +660,9 @@ function form(msg, {value = '', yes = 'Enregistrer', del = '', placeholder = ''}
 const dots = v => v == null ? '' : `<span class="dots" aria-label="${v.toFixed(1)} sur 5">${[1, 2, 3, 4, 5].map(i => `<i class="${v >= i - .25 ? 'on' : v >= i - .75 ? 'half' : ''}"></i>`).join('')}</span>`;
 const grade = v => v == null ? 'Pas encore notée' : v.toFixed(1).replace('.', ',') + ' / 5';
 // catégories de séance, d'après la note moyenne arrondie (2,5 compte comme 3)
-const CATS = [{id:'echauf', label:'Échauffement', sub:'notes 1 à 2', min:1, max:2}, {id:'entrai', label:'Entraînement', sub:'notes 3 à 4', min:3, max:4}, {id:'try', label:'Try hard', sub:'note 5', min:5, max:5}];
-const catOf = r => { if (r.avg == null) return null; const g = Math.floor(r.avg + .5); return CATS.find(c => g >= c.min && g <= c.max) || null; };
+const CATS = [{id:'echauf', label:'Échauffement', sub:'notes 1 à 2', min:1, max:2}, {id:'entrai', label:'Entraînement', sub:'notes 3 à 4', min:3, max:4}, {id:'try', label:'Try hard', sub:'note 5', min:5, max:5}, {id:'ns', label:'Sans chaussons 🤪', special:'noShoes'}];
+const catOf = r => { if (r.avg == null) return null; const g = Math.floor(r.avg + .5); return CATS.find(c => !c.special && g >= c.min && g <= c.max) || null; };
+const inCat = (r, id) => id === 'ns' ? !!r.noShoes : (catOf(r) || {}).id === id;
 let cat = '';
 const isNew = r => r.created && (Date.now() - new Date(r.created).getTime()) < NEW_DAYS * 864e5;
 function ago(iso) {
@@ -831,10 +832,10 @@ async function viewFeed() {
   notifCard();
   const paint = () => {
     const q = query.trim().toLowerCase();
-    const rows = routes.filter(r => !cat || (catOf(r) || {}).id === cat).filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
+    const rows = routes.filter(r => !cat || inCat(r, cat)).filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
     $('#feed').innerHTML = !routes.length
       ? `<div class="empty"><p>Aucune voie pour l'instant.<br>${D.walls.length ? 'Ajoutez la première avec « + Voie ».' : 'Commencez par nommer les murs sur le plan, puis ajoutez une voie.'}</p></div>`
-      : rows.length ? rows.map(r => postCard(r, D.wallName)).join('') : `<p class="empty">${cat && !q ? 'Aucune voie notée dans cette catégorie pour l\'instant.' : 'Rien ne correspond.'}</p>`;
+      : rows.length ? rows.map(r => postCard(r, D.wallName)).join('') : `<p class="empty">${cat && !q ? 'Aucune voie dans cette catégorie pour l\'instant.' : 'Rien ne correspond.'}</p>`;
   };
   $('#q').oninput = e => { query = e.target.value; paint(); };
   document.querySelectorAll('.cats button').forEach(b => b.onclick = () => {
@@ -908,7 +909,7 @@ async function viewRoute(id) {
   header(r.name, goHome, !r.mine ? '' :
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
-    ${r.opener ? `<span class="chip">Ouverte par ${who(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
+    ${r.opener ? `<span class="chip">Ouverte par ${who(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}${r.noShoes ? '<span class="chip">Sans chaussons 🤪</span>' : ''}</div>
     ${r.comment ? `<div class="cm big"><span class="optag">Ouvreur</span><p>${esc(r.comment)}</p></div>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
@@ -975,7 +976,7 @@ async function viewEdit(id, presetWall) {
   let r = {id:null, name:'', sit:false, wall:presetWall || null, marks:[], photo:'', thumb:'', photoChanged:false}, walls = [];
   try {
     walls = await store.walls();
-    if (id) { const got = await store.route(id); if (got) r = {...got, marks:got.marks.map(m => ({...m})), photoChanged:false, hadComment:!!got.comment}; }
+    if (id) { const got = await store.route(id); if (got) r = {...got, marks:got.marks.map(m => ({...m})), photoChanged:false, hadComment:!!got.comment, hadNoShoes:!!got.noShoes}; }
   } catch (e) { toast(e.message); }
   if (id && !r.mine) { toast('Seul l\'ouvreur peut modifier cette voie'); location.hash = 'voie-' + id; return; }
   if (!id) r.opener = myBucque;
@@ -1012,6 +1013,7 @@ async function viewEdit(id, presetWall) {
       <div id="selbar"></div>
       <p class="hint">Touchez chaque prise de la voie : elle est entourée. Pincez pour zoomer. Glisser fait défiler et ne pose rien. Touchez une prise ou une flèche posée pour la régler.</p>
       <label class="check"><input type="checkbox" id="sit"${r.sit ? ' checked' : ''}> Départ assis</label>
+      <label class="check"><input type="checkbox" id="ns"${r.noShoes ? ' checked' : ''}> Sans chaussons 🤪 <small>(faisable sans chaussons)</small></label>
       <div class="chip start" id="st" style="display:inline-block"></div>
       <div class="row"><button class="ghost" id="right">+ Photo à droite</button><button class="ghost" id="undo">Annuler</button><button class="ghost" id="re">Refaire les photos</button></div>
       <label class="cmlab" for="cm">Commentaire (facultatif)</label>
@@ -1019,6 +1021,7 @@ async function viewEdit(id, presetWall) {
       <div class="row"><button class="pri" id="save" style="min-height:52px;font-size:18px">Publier</button></div>`;
     z.querySelectorAll('.tools button').forEach(b => b.onclick = () => { tool = b.dataset.t; z.querySelectorAll('.tools button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('#sit').onchange = e => { r.sit = e.target.checked; dirty = true; status(); };
+    $('#ns').onchange = e => { r.noShoes = e.target.checked; dirty = true; };
     $('#cm').value = r.comment || '';
     $('#cm').oninput = e => { r.comment = e.target.value; dirty = true; };
     $('#undo').onclick = () => { if (!hist.length) return toast('Rien à annuler'); r.marks = hist.pop(); sel = -1; W.select(-1); W.holds(); status(); };
