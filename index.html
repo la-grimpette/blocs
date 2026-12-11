@@ -90,7 +90,7 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #nav a[aria-current=true]{color:var(--ink);background:var(--bg3)}
 #nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
 .sec{margin-bottom:22px}
-.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px}
 .cats button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px}
 .cats button b{font-size:15px}
 .cats button small{color:var(--mute);font-size:12px}
@@ -768,8 +768,8 @@ async function viewFeed() {
   try { [D, plan] = await Promise.all([loadAll(), store.plan()]); } catch (e) { toast(e.message); D = {routes:[], walls:[], wallName:() => ''}; }
   const routes = D.routes.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
   $('#app').innerHTML = `<div id="notif"></div><section class="sec"><div class="sh"><h2>La salle</h2><a href="#murs">Voir les murs</a></div>${planHtml(plan, D.walls, routes, false)}</section>
-    <section class="sec"><div class="sh"><h2>Ajoutées récemment</h2></div>
-    <div class="cats" role="group" aria-label="Catégories">${CATS.map(c => `<button data-c="${c.id}" aria-pressed="${cat === c.id}"><b>${c.label}</b><small>${c.sub} · ${((n) => n + (n > 1 ? ' voies' : ' voie'))(routes.filter(r => catOf(r) === c).length)}</small></button>`).join('')}</div>
+    <section class="sec"><div class="cats" role="group" aria-label="Catégories">${CATS.map(c => `<button data-c="${c.id}" aria-pressed="${cat === c.id}"><b>${c.label}</b></button>`).join('')}</div>
+    <div class="sh"><h2>Dernières ajoutées</h2></div>
     <input type="search" id="q" placeholder="Chercher une voie ou un mur" aria-label="Chercher" value="${esc(query)}"><div id="feed"></div></section>`;
   $('#plan').onclick = e => { const p = e.target.closest('.pin'); if (p) location.hash = 'mur-' + p.dataset.w; else location.hash = 'murs'; };
   notifCard();
