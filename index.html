@@ -90,6 +90,10 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #nav a[aria-current=true]{color:var(--ink);background:var(--bg3)}
 #nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
 .sec{margin-bottom:22px}
+.check.flash{margin:4px 0 10px}
+.check.flash small{color:var(--mute)}
+.fl{white-space:nowrap}
+.flby{margin:0 0 8px}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px}
 .cats button{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px;width:100%}
 .cats button b{font-size:clamp(13px,3.8vw,15px);line-height:1.2;width:100%;text-align:center}
@@ -215,7 +219,7 @@ async function rpc(fn, body) {
   return data;
 }
 const fromRow = r => r && ({id:r.id, name:r.name, comment:r.comment || '', sit:r.sit_start, marks:clean(r.marks), thumb:r.thumb, photo:r.photo, wall:r.wall_id || null, opener:r.opener || '', mine:!!r.mine,
-  created:r.created_at, updated:r.updated_at, avg:r.avg_grade == null ? null : +r.avg_grade, n:r.n_ascents || 0, ascents:r.ascents || []});
+  created:r.created_at, updated:r.updated_at, avg:r.avg_grade == null ? null : +r.avg_grade, n:r.n_ascents || 0, nFlash:r.n_flash || 0, ascents:r.ascents || []});
 
 const Remote = {
   exists: b => rpc('user_exists', {p_bucque:b}),
@@ -229,7 +233,7 @@ const Remote = {
   walls: () => rpc('list_walls', {}),
   addWall: w => rpc('add_wall', {p_name:w.name, p_x:w.x, p_y:w.y}),
   plan: () => rpc('get_plan', {}),
-  rate: (id, g) => rpc('rate_route', {p_route:id, p_grade:g}),
+  rate: (id, g, f, was) => rpc('rate_route', {p_route:id, p_grade:g, ...(f || was ? {p_flash:!!f} : {})}),
   unrate: id => rpc('unrate_route', {p_route:id})
 };
 
@@ -268,7 +272,7 @@ function stats(r, asc) {
   const a = asc.filter(x => x.route === r.id).sort((x, y) => y.at.localeCompare(x.at));
   const avg = a.length ? a.reduce((s, x) => s + x.grade, 0) / a.length : null;
   const {owner, ...pub} = r;
-  return {...pub, opener:r.opener || '', mine:!!owner && owner === meKey(), marks:clean(r.marks), avg, n:a.length, ascents:a.map(x => ({bucque:x.bucque, grade:x.grade, at:x.at}))};
+  return {...pub, opener:r.opener || '', mine:!!owner && owner === meKey(), marks:clean(r.marks), avg, n:a.length, nFlash:a.filter(x => x.flash).length, ascents:a.map(x => ({bucque:x.bucque, grade:x.grade, flash:!!x.flash, at:x.at}))};
 }
 const Local = {
   exists: async b => !!(await L.get('users', bkey(b))),
@@ -297,7 +301,7 @@ const Local = {
   walls: async () => WALLS.map(w => ({...w})),
   addWall: async w => { const v = {id:uid(), name:w.name, x:w.x, y:w.y}; await L.put('walls', v); return v.id; },
   plan: async () => (await L.get('meta', 'plan'))?.v || null,
-  rate: (id, g) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, at:new Date().toISOString()}),
+  rate: (id, g, f) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, flash:!!f, at:new Date().toISOString()}),
   unrate: id => L.del('ascents', id + '|' + meKey())
 };
 const store = REMOTE ? Remote : Local;
@@ -661,7 +665,7 @@ function postCard(r, wallName) {
     <div class="pb"><b>${esc(r.name)}</b>
       <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + esc(r.opener) + ' · ' : ''}${ago(r.created)}</small>
       <small>${esc(startText(r))}</small>
-      <small class="g">${r.n ? dots(r.avg) + ' ' + grade(r.avg) + ' · ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') : 'Pas encore notée'}</small></div></a>`;
+      <small class="g">${r.n ? dots(r.avg) + ' ' + grade(r.avg) + ' · ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ` · <span class="fl" aria-label="${r.nFlash} flash">🚀 ${r.nFlash}</span>` : '') : 'Pas encore notée'}</small></div></a>`;
 }
 // plan de la salle : photo du plan (ou quadrillage) avec les murs posés dessus
 // plan de la salle dessiné d'après le croquis de Paul (unités du croquis)
@@ -872,17 +876,25 @@ async function viewRoute(id) {
 function paintRate(r) {
   const el = $('#rate'); if (!el) return;
   const mine = r.ascents.find(a => bkey(a.bucque) === meKey());
-  el.innerHTML = `<div class="avg"><div><b>${grade(r.avg)}</b>${dots(r.avg)}</div><span>${r.n ? 'Difficulté moyenne, ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') : 'Difficulté de 1 (facile) à 5 (dur)'}</span></div>
+  el.innerHTML = `<div class="avg"><div><b>${grade(r.avg)}</b>${dots(r.avg)}</div><span>${r.n ? 'Difficulté moyenne, ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ' · 🚀 ' + r.nFlash + ' flash' : '') : 'Difficulté de 1 (facile) à 5 (dur)'}</span></div>
     <h3>${mine ? 'Ta note' : 'Tu l\'as faite ? Note-la'}</h3>
+    <label class="check flash"><input type="checkbox" id="fl"${mine && mine.flash ? ' checked' : ''}> 🚀 Flash <small>(réussie du premier coup)</small></label>
     <p class="glabel">Difficulté</p>
     <div class="grades" role="group" aria-label="Difficulté">${[1, 2, 3, 4, 5].map(g => `<button data-g="${g}" aria-pressed="${mine && mine.grade === g}">${g}</button>`).join('')}</div>
     ${mine ? '<button class="ghost small" id="unr">Retirer ma note</button>' : ''}
+    <h3>🚀 Flashée par</h3>
+    <p class="flby">${r.ascents.filter(x => x.flash).map(x => esc(x.bucque)).join(', ') || 'Personne pour l\'instant.'}</p>
     <h3>Ils l'ont faite</h3>
-    <ul class="who">${r.ascents.map(a => `<li><b>${esc(a.bucque)}</b><span>${dots(a.grade)} ${a.grade}/5</span></li>`).join('') || '<li class="none">Personne pour l\'instant.</li>'}</ul>`;
+    <ul class="who">${r.ascents.map(a => `<li><b>${esc(a.bucque)}${a.flash ? ' 🚀' : ''}</b><span>${dots(a.grade)} ${a.grade}/5</span></li>`).join('') || '<li class="none">Personne pour l\'instant.</li>'}</ul>`;
   const reload = async () => { try { const n = await store.route(r.id); if (n) { Object.assign(r, n); paintRate(r); } } catch (e) { toast(e.message); } };
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
-    try { await store.rate(r.id, +b.dataset.g); toast('Note enregistrée'); reload(); } catch (e) { toast(e.message); }
+    try { await store.rate(r.id, +b.dataset.g, $('#fl').checked, mine && mine.flash); toast('Note enregistrée'); reload(); } catch (e) { toast(e.message); }
   });
+  // déjà notée : cocher ou décocher Flash met à jour tout de suite
+  $('#fl').onchange = async e => {
+    if (!mine) return;
+    try { await store.rate(r.id, mine.grade, e.target.checked, mine.flash); toast(e.target.checked ? 'Flash enregistré 🚀' : 'Flash retiré'); reload(); } catch (err) { toast(err.message); }
+  };
   if ($('#unr')) $('#unr').onclick = async () => { try { await store.unrate(r.id); reload(); } catch (e) { toast(e.message); } };
 }
 
