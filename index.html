@@ -40,6 +40,8 @@ main{max-width:760px;margin:0 auto;padding:14px}
 .login{min-height:80vh;display:grid;place-content:center;gap:16px;max-width:360px;margin:0 auto;text-align:center}
 .login h2{font-size:52px}
 .login p{color:var(--mute);margin:0}
+.login .flab{text-align:left;font-weight:700;margin:6px 0 -8px}
+.login .fhint{text-align:left;font-size:14px;margin-top:-8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
 .card{display:block;background:var(--bg2);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;border:1px solid var(--line)}
 .card img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--bg3)}
@@ -217,6 +219,11 @@ function setSession(t, b) {
   try { if (token) { localStorage.setItem(KEY_SESSION, token); localStorage.setItem(KEY_BUCQUE, myBucque); } else localStorage.removeItem(KEY_SESSION); } catch (e) {}
 }
 const meKey = () => bkey(myBucque || '');
+// fam's et prom's de chacun, affichées après la bucque : « Flash'MA'k8 8 226 »
+let PEOPLE = null;
+async function loadPeople() { try { const l = await store.people(); PEOPLE = {}; for (const u of l || []) PEOPLE[u.bucque_key] = u; } catch (e) { PEOPLE = null; } }
+const full = b => { if (!b) return ''; const u = PEOPLE && PEOPLE[bkey(b)]; return [b, u && u.fams, u && u.proms].filter(Boolean).join(' '); };
+const who = b => esc(full(b));
 
 async function rpc(fn, body) {
   const h = {'Content-Type':'application/json', apikey: CFG.supabaseKey};
@@ -248,6 +255,8 @@ const Remote = {
   plan: () => rpc('get_plan', {}),
   rate: (id, g, f, was) => rpc('rate_route', {p_route:id, p_grade:g, ...(f || was ? {p_flash:!!f} : {})}),
   unrate: id => rpc('unrate_route', {p_route:id}),
+  people: () => rpc('list_users', {}),
+  setProfile: (f, p) => rpc('set_profile', {p_fams:f, p_proms:p}),
   comments: id => rpc('list_comments', {p_route:id}),
   addComment: (id, body) => rpc('add_comment', {p_route:id, p_body:body}),
   delComment: id => rpc('delete_comment', {p_id:id})
@@ -319,6 +328,8 @@ const Local = {
   plan: async () => (await L.get('meta', 'plan'))?.v || null,
   rate: (id, g, f) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, flash:!!f, at:new Date().toISOString()}),
   unrate: id => L.del('ascents', id + '|' + meKey()),
+  people: async () => (await L.all('users')).map(u => ({bucque_key:u.id, bucque:u.bucque, fams:u.fams || null, proms:u.proms || null})),
+  setProfile: async (f, p) => { f = f.trim().slice(0, 20); p = p.trim().slice(0, 20); if (!f) throw new Error('Indique ta fam\'s'); if (!p) throw new Error('Indique ta prom\'s'); const u = await L.get('users', meKey()) || {id:meKey(), bucque:myBucque}; await L.put('users', {...u, fams:f, proms:p}); },
   comments: async id => (await L.all('comments')).filter(c => c.route === id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(c => ({...c, mine:c.owner === meKey()})),
   addComment: async (id, body) => { body = body.trim().slice(0, 500); if (!body) throw new Error('Commentaire vide'); const c = {id:uid(), route:id, bucque:myBucque, owner:meKey(), body, created_at:new Date().toISOString()}; await L.put('comments', c); return c.id; },
   delComment: async id => { const c = await L.get('comments', id); if (!c || c.owner !== meKey()) throw new Error('Tu ne peux supprimer que tes commentaires'); await L.del('comments', id); }
@@ -682,7 +693,7 @@ function postCard(r, wallName) {
   return `<a class="post" href="#voie-${esc(r.id)}">
     <div class="ph"><img loading="lazy" alt="" src="${esc(r.thumb)}">${isNew(r) ? '<span class="new">Nouvelle voie</span>' : ''}</div>
     <div class="pb"><b>${esc(r.name)}</b>
-      <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + esc(r.opener) + ' · ' : ''}${ago(r.created)}</small>
+      <small>${w ? esc(w) + ' · ' : ''}${r.opener ? 'ouverte par ' + who(r.opener) + ' · ' : ''}${ago(r.created)}</small>
       <small class="g">${r.n ? dots(r.avg) + ' ' + r.n + (r.n > 1 ? ' grimpeurs' : ' grimpeur') + (r.nFlash ? ` · <span class="fl" aria-label="${r.nFlash} flash">🚀 ${r.nFlash}</span>` : '') : 'Pas encore notée'}</small></div></a>`;
 }
 // plan de la salle : photo du plan (ou quadrillage) avec les murs posés dessus
@@ -773,9 +784,32 @@ function viewLogin() {
       if (!await store.exists(bq) && !await ask(`Aucun compte « ${bq} ». Le créer ?`, 'Créer mon compte')) { f.classList.remove('busy'); return; }
       const d = await store.login(bq);
       setSession(d.token, d.bucque);
+      PEOPLE = null;
       route();
     } catch (err) { toast(err.message); }
     f.classList.remove('busy');
+  };
+}
+function viewProfile(me) {
+  header('La Grimpette'); nav(null);
+  $('#app').innerHTML = `<form class="login" id="pf"><h2>Bienvenue ${esc(me.bucque)}</h2>
+    <p>Complète ton profil : il s'affichera après ta bucque.</p>
+    <label class="flab" for="fa">La fam's</label>
+    <input type="text" id="fa" maxlength="20" placeholder="Ex. 8" required value="${esc(me.fams || '')}">
+    <p class="fhint">Pas de micro si voüp's</p>
+    <label class="flab" for="pr">La prom's</label>
+    <input type="text" id="pr" maxlength="20" placeholder="Ex. 226" required value="${esc(me.proms || '')}">
+    <p class="fhint" id="pv"></p>
+    <button class="pri" type="submit">Valider</button></form>`;
+  const pv = () => { $('#pv').textContent = 'Tu apparaîtras comme : ' + [me.bucque, $('#fa').value.trim(), $('#pr').value.trim()].filter(Boolean).join(' '); };
+  $('#fa').oninput = pv; $('#pr').oninput = pv; pv();
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const f = $('#fa').value.trim(), p = $('#pr').value.trim();
+    if (!f) { $('#fa').focus(); return toast('Indique ta fam\'s'); }
+    if (!p) { $('#pr').focus(); return toast('Indique ta prom\'s'); }
+    $('#pf').classList.add('busy');
+    try { await store.setProfile(f, p); await loadPeople(); toast('Profil enregistré'); route(); } catch (err) { toast(err.message); $('#pf').classList.remove('busy'); }
   };
 }
 function logout(silent) { if (!silent) store.logout(); setSession('', myBucque); location.hash = ''; route(); }
@@ -783,8 +817,8 @@ function logout(silent) { if (!silent) store.logout(); setSession('', myBucque);
 let query = '';
 async function viewFeed() {
   header('La Grimpette', null, '<button class="ghost" id="out" aria-label="Se déconnecter"></button>'); nav('fil');
-  $('#out').textContent = myBucque || 'Compte';
-  $('#out').onclick = async () => { if (await ask(`Connecté en tant que « ${myBucque} ». Se déconnecter ?`, 'Se déconnecter')) logout(); };
+  $('#out').textContent = full(myBucque) || 'Compte';
+  $('#out').onclick = async () => { if (await ask(`Connecté en tant que « ${full(myBucque)} ». Se déconnecter ?`, 'Se déconnecter')) logout(); };
   $('#app').innerHTML = '<p class="hint">Chargement…</p>';
   let D, plan = null;
   try { [D, plan] = await Promise.all([loadAll(), store.plan()]); } catch (e) { toast(e.message); D = {routes:[], walls:[], wallName:() => ''}; }
@@ -874,7 +908,7 @@ async function viewRoute(id) {
   header(r.name, goHome, !r.mine ? '' :
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
-    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
+    ${r.opener ? `<span class="chip">Ouverte par ${who(r.opener)}</span>` : ''}${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
     ${r.comment ? `<div class="cm big"><span class="optag">Ouvreur</span><p>${esc(r.comment)}</p></div>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
@@ -899,7 +933,7 @@ async function paintComments(r) {
   try { list = await store.comments(r.id) || []; } catch (e) { err = e.message; }
   if (!$('#coms')) return;
   el.innerHTML = `<h3>Commentaires</h3>
-    <ul class="clist">${list.map(c => `<li${r.opener && bkey(c.bucque) === bkey(r.opener) ? ' class="op"' : ''}><div><b>${esc(c.bucque)}</b>${r.opener && bkey(c.bucque) === bkey(r.opener) ? '<span class="optag">Ouvreur</span>' : ''}<small>${ago(c.created_at)}</small>${c.mine ? `<button class="ghost small cdel" data-id="${esc(c.id)}" aria-label="Supprimer mon commentaire">Supprimer</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') || `<li class="none">${err ? 'Commentaires indisponibles pour l\'instant.' : 'Pas encore de commentaire.'}</li>`}</ul>
+    <ul class="clist">${list.map(c => `<li${r.opener && bkey(c.bucque) === bkey(r.opener) ? ' class="op"' : ''}><div><b>${who(c.bucque)}</b>${r.opener && bkey(c.bucque) === bkey(r.opener) ? '<span class="optag">Ouvreur</span>' : ''}<small>${ago(c.created_at)}</small>${c.mine ? `<button class="ghost small cdel" data-id="${esc(c.id)}" aria-label="Supprimer mon commentaire">Supprimer</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') || `<li class="none">${err ? 'Commentaires indisponibles pour l\'instant.' : 'Pas encore de commentaire.'}</li>`}</ul>
     <textarea id="cnew" maxlength="500" rows="2" placeholder="Laisser un commentaire (facultatif)"></textarea>
     <div class="row"><button class="pri" id="csend">Envoyer</button></div>`;
   $('#csend').onclick = async () => {
@@ -922,9 +956,9 @@ function paintRate(r) {
     <div class="grades" role="group" aria-label="Difficulté">${[1, 2, 3, 4, 5].map(g => `<button data-g="${g}" aria-pressed="${mine && mine.grade === g}">${g}</button>`).join('')}</div>
     ${mine ? '<button class="ghost small" id="unr">Retirer ma note</button>' : ''}
     <h3>🚀 Flashée par</h3>
-    <p class="flby">${r.ascents.filter(x => x.flash).map(x => esc(x.bucque)).join(', ') || 'Personne pour l\'instant.'}</p>
+    <p class="flby">${r.ascents.filter(x => x.flash).map(x => who(x.bucque)).join(', ') || 'Personne pour l\'instant.'}</p>
     <h3>Ils l'ont faite</h3>
-    <ul class="who">${r.ascents.map(a => `<li><b>${esc(a.bucque)}${a.flash ? ' 🚀' : ''}</b><span>${dots(a.grade)} ${a.grade}/5</span></li>`).join('') || '<li class="none">Personne pour l\'instant.</li>'}</ul>`;
+    <ul class="who">${r.ascents.map(a => `<li><b>${who(a.bucque)}${a.flash ? ' 🚀' : ''}</b><span>${dots(a.grade)} ${a.grade}/5</span></li>`).join('') || '<li class="none">Personne pour l\'instant.</li>'}</ul>`;
   const reload = async () => { try { const n = await store.route(r.id); if (n) { Object.assign(r, n); paintRate(r); } } catch (e) { toast(e.message); } };
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
     try { await store.rate(r.id, +b.dataset.g, $('#fl').checked, mine && mine.flash); toast('Note enregistrée'); reload(); } catch (e) { toast(e.message); }
@@ -954,7 +988,7 @@ async function viewEdit(id, presetWall) {
   const TOOLS = [{t:'hold', label:'Prise', icon:() => holdIcon()}, ...ARROWS.map(o => ({t:o.t, label:o.label, icon:() => iconSvg(o)}))];
   function paint() {
     app.innerHTML = `<input type="text" id="n" placeholder="Nom de la voie" aria-label="Nom de la voie" maxlength="80">
-      <p class="hint">Ouvreur : ${esc(r.opener || myBucque)}</p>
+      <p class="hint">Ouvreur : ${who(r.opener || myBucque)}</p>
       <p class="glabel">Mur (obligatoire)</p>
       <div class="wallpick" role="group" aria-label="Mur">${walls.length ? walls.map(w => `<button data-w="${esc(w.id)}" aria-pressed="${w.id === r.wall}">${esc(w.name)}</button>`).join('') : '<span class="hint">Aucun mur nommé pour l\'instant : nommez d\'abord les murs dans « Murs ».</span>'}</div>
       <div id="zone"></div>`;
@@ -1087,6 +1121,9 @@ async function route() {
   window.scrollTo(0, 0);
   if (!token) return viewLogin();
   await migrateDemo();
+  if (!PEOPLE) await loadPeople();
+  const me = PEOPLE && PEOPLE[meKey()];
+  if (me && (!me.fams || !me.proms)) return viewProfile(me);
   if (h.startsWith('voie-')) return viewRoute(h.slice(5));
   if (h.startsWith('modifier-')) return viewEdit(h.slice(9));
   if (h.startsWith('nouveau-')) return viewEdit(null, h.slice(8));
