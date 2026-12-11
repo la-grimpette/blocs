@@ -90,6 +90,8 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #nav a[aria-current=true]{color:var(--ink);background:var(--bg3)}
 #nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
 .sec{margin-bottom:22px}
+.ncard{background:var(--bg2);border:1px solid var(--hold);border-radius:14px;padding:14px;margin-bottom:16px}
+.ncard p{margin:0 0 4px}
 .sh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
 .sh h2{font-size:30px}.sh a{color:var(--hold);font-weight:600;text-decoration:none}
 .post{display:block;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;margin-top:12px}
@@ -209,6 +211,7 @@ const Remote = {
   exists: b => rpc('user_exists', {p_bucque:b}),
   login: async b => { const d = await rpc('login', {p_bucque:b}); if (d.error) throw new Error(d.error); return d; },
   logout: () => rpc('logout', {}).catch(() => {}),
+  savePush: sub => rpc('save_push', {p_sub:sub}),
   routes: async () => (await rpc('list_routes', {})).map(fromRow),
   route: async id => fromRow((await rpc('get_route', {p_id:id}))[0]),
   saveRoute: r => rpc('save_route', {p_id:r.id || null, p_name:r.name, p_sit_start:!!r.sit, p_wall_id:r.wall, p_marks:r.marks, p_thumb:r.thumb, p_photo:r.photoChanged ? r.photo : null}),
@@ -674,6 +677,46 @@ function planHtml(plan, walls, routes, big) {
     ${!walls.length ? `<p class="planhint">${big ? 'Les murs ne sont pas encore nommés.' : 'Aucun mur pour l\'instant.'}</p>` : ''}</div>`;
 }
 
+/* ---------- notifications ---------- */
+// Une notification arrive sur le téléphone quand quelqu'un publie une nouvelle voie.
+const KEY_NOTIF = 'blocs-notif-off';
+const pushOk = () => REMOTE && CFG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function b64u(s) { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function subscribePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Notifications refusées dans les réglages du téléphone');
+  await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(CFG.vapidPublicKey)});
+  await store.savePush(sub.toJSON());
+}
+async function notifCard() {
+  const el = $('#notif'); if (!el) return;
+  let off = false; try { off = localStorage.getItem(KEY_NOTIF) === '1'; } catch (e) {}
+  if (off || !REMOTE) return;
+  if (isIOS && !installed()) {
+    try { if (sessionStorage.getItem('blocs-notif-ios') === '1') return; } catch (e) {}
+    el.innerHTML = `<div class="ncard"><p>Pour recevoir une notification à chaque nouvelle voie, ajoute l'appli à l'écran d'accueil (Partager, puis « Sur l'écran d'accueil ») et ouvre-la depuis l'icône.</p><button class="ghost small" id="nx">Plus tard</button></div>`;
+    $('#nx').onclick = () => { try { sessionStorage.setItem('blocs-notif-ios', '1'); } catch (e) {} el.innerHTML = ''; };
+    return;
+  } else if (!pushOk()) {
+    return;
+  } else {
+    if (Notification.permission === 'granted') {
+      // déjà autorisé : on renvoie l'abonnement à la base, sans rien afficher
+      try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) { store.savePush(sub.toJSON()).catch(() => {}); return; } } catch (e) { return; }
+    }
+    if (Notification.permission === 'denied') return;
+    el.innerHTML = `<div class="ncard"><p>Recevoir une notification quand quelqu'un ajoute une nouvelle voie ?</p><div class="row"><button class="pri" id="non">Activer</button><button class="ghost" id="nx">Non merci</button></div></div>`;
+    $('#non').onclick = async () => {
+      try { await subscribePush(); el.innerHTML = ''; toast('Notifications activées'); } catch (e) { toast(e.message); }
+    };
+  }
+  $('#nx').onclick = () => { try { localStorage.setItem(KEY_NOTIF, '1'); } catch (e) {} el.innerHTML = ''; };
+}
+
 /* ---------- vues ---------- */
 let dirty = false;
 
@@ -710,10 +753,11 @@ async function viewFeed() {
   let D, plan = null;
   try { [D, plan] = await Promise.all([loadAll(), store.plan()]); } catch (e) { toast(e.message); D = {routes:[], walls:[], wallName:() => ''}; }
   const routes = D.routes.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-  $('#app').innerHTML = `<section class="sec"><div class="sh"><h2>La salle</h2><a href="#murs">Voir les murs</a></div>${planHtml(plan, D.walls, routes, false)}</section>
+  $('#app').innerHTML = `<div id="notif"></div><section class="sec"><div class="sh"><h2>La salle</h2><a href="#murs">Voir les murs</a></div>${planHtml(plan, D.walls, routes, false)}</section>
     <section class="sec"><div class="sh"><h2>Ajoutées récemment</h2></div>
     <input type="search" id="q" placeholder="Chercher une voie ou un mur" aria-label="Chercher" value="${esc(query)}"><div id="feed"></div></section>`;
   $('#plan').onclick = e => { const p = e.target.closest('.pin'); if (p) location.hash = 'mur-' + p.dataset.w; else location.hash = 'murs'; };
+  notifCard();
   const paint = () => {
     const q = query.trim().toLowerCase();
     const rows = routes.filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
@@ -979,7 +1023,7 @@ window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 route();
 
-try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
 }
 </script>
 </body>

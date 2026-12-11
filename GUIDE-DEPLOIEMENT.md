@@ -33,3 +33,11 @@ Base de données : `supabase.sql`.
 - Renommer ou supprimer un mur : voir les commandes en bas de `supabase.sql`.
 - Capacité : les photos sont réduites (~200 à 300 Ko). L'offre gratuite (500 Mo) tient environ 1 500 blocs.
 - Un projet Supabase gratuit sans aucune activité pendant 7 jours est mis en pause ; il se relance en un clic depuis le tableau de bord.
+
+## Notifications « nouvelle voie » (à faire une seule fois)
+
+1. Supabase > SQL Editor : coller et lancer `notifications.sql`.
+2. Supabase > Edge Functions > Deploy a new function > Via Editor : nom `notify-new-route`, coller `supabase/functions/notify-new-route/index.ts`, Deploy.
+3. Dans les réglages de cette fonction : désactiver « Verify JWT » (la base l'appelle sans jeton), puis Save.
+4. Edge Functions > Secrets : ajouter `VAPID_PRIVATE_KEY` (valeur donnée à part, jamais sur GitHub).
+5. Dans l'appli : toucher « Activer » en haut du fil. Sur iPhone, il faut l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus).
