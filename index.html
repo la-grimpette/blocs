@@ -90,6 +90,12 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #nav a[aria-current=true]{color:var(--ink);background:var(--bg3)}
 #nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
 .sec{margin-bottom:22px}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.cats button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px}
+.cats button b{font-size:15px}
+.cats button small{color:var(--mute);font-size:12px}
+.cats button[aria-pressed=true]{background:var(--hold);border-color:var(--hold);color:#1c2024}
+.cats button[aria-pressed=true] small{color:#1c2024}
 .ncard{background:var(--bg2);border:1px solid var(--hold);border-radius:14px;padding:14px;margin-bottom:16px}
 .ncard p{margin:0 0 4px}
 .sh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
@@ -619,6 +625,10 @@ function form(msg, {value = '', yes = 'Enregistrer', del = '', placeholder = ''}
 }
 const dots = v => v == null ? '' : `<span class="dots" aria-label="${v.toFixed(1)} sur 5">${[1, 2, 3, 4, 5].map(i => `<i class="${v >= i - .25 ? 'on' : v >= i - .75 ? 'half' : ''}"></i>`).join('')}</span>`;
 const grade = v => v == null ? 'Pas encore notée' : v.toFixed(1).replace('.', ',') + ' / 5';
+// catégories de séance, d'après la note moyenne arrondie (2,5 compte comme 3)
+const CATS = [{id:'echauf', label:'Échauffement', sub:'notes 1 à 2', min:1, max:2}, {id:'entrai', label:'Entraînement', sub:'notes 3 à 4', min:3, max:4}, {id:'try', label:'Try hard', sub:'note 5', min:5, max:5}];
+const catOf = r => { if (r.avg == null) return null; const g = Math.floor(r.avg + .5); return CATS.find(c => g >= c.min && g <= c.max) || null; };
+let cat = '';
 const isNew = r => r.created && (Date.now() - new Date(r.created).getTime()) < NEW_DAYS * 864e5;
 function ago(iso) {
   if (!iso) return '';
@@ -759,17 +769,23 @@ async function viewFeed() {
   const routes = D.routes.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
   $('#app').innerHTML = `<div id="notif"></div><section class="sec"><div class="sh"><h2>La salle</h2><a href="#murs">Voir les murs</a></div>${planHtml(plan, D.walls, routes, false)}</section>
     <section class="sec"><div class="sh"><h2>Ajoutées récemment</h2></div>
+    <div class="cats" role="group" aria-label="Catégories">${CATS.map(c => `<button data-c="${c.id}" aria-pressed="${cat === c.id}"><b>${c.label}</b><small>${c.sub} · ${((n) => n + (n > 1 ? ' voies' : ' voie'))(routes.filter(r => catOf(r) === c).length)}</small></button>`).join('')}</div>
     <input type="search" id="q" placeholder="Chercher une voie ou un mur" aria-label="Chercher" value="${esc(query)}"><div id="feed"></div></section>`;
   $('#plan').onclick = e => { const p = e.target.closest('.pin'); if (p) location.hash = 'mur-' + p.dataset.w; else location.hash = 'murs'; };
   notifCard();
   const paint = () => {
     const q = query.trim().toLowerCase();
-    const rows = routes.filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
+    const rows = routes.filter(r => !cat || (catOf(r) || {}).id === cat).filter(r => !q || r.name.toLowerCase().includes(q) || D.wallName(r.wall).toLowerCase().includes(q));
     $('#feed').innerHTML = !routes.length
       ? `<div class="empty"><p>Aucune voie pour l'instant.<br>${D.walls.length ? 'Ajoutez la première avec « + Voie ».' : 'Commencez par nommer les murs sur le plan, puis ajoutez une voie.'}</p></div>`
-      : rows.length ? rows.map(r => postCard(r, D.wallName)).join('') : '<p class="empty">Rien ne correspond.</p>';
+      : rows.length ? rows.map(r => postCard(r, D.wallName)).join('') : `<p class="empty">${cat && !q ? 'Aucune voie notée dans cette catégorie pour l\'instant.' : 'Rien ne correspond.'}</p>`;
   };
   $('#q').oninput = e => { query = e.target.value; paint(); };
+  document.querySelectorAll('.cats button').forEach(b => b.onclick = () => {
+    cat = cat === b.dataset.c ? '' : b.dataset.c;
+    document.querySelectorAll('.cats button').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === cat));
+    paint();
+  });
   paint();
 }
 
@@ -836,7 +852,7 @@ async function viewRoute(id) {
   header(r.name, goHome, !r.mine ? '' :
     '<div class="menu"><button class="ghost" id="more" aria-label="Options" aria-expanded="false">⋯</button><div class="pop" id="pop" hidden><button id="ed">Modifier</button><button id="del" class="red">Supprimer</button></div></div>');
   $('#app').innerHTML = `<div class="meta">${isNew(r) ? '<span class="new inline">Nouvelle voie</span>' : ''}${wall ? `<a class="chip" href="#mur-${esc(wall.id)}">${esc(wall.name)}</a>` : ''}
-    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}<span class="chip start">${esc(startText(r))}</span><span class="chip">${holdCount(r)} prises</span></div>
+    ${r.opener ? `<span class="chip">Ouverte par ${esc(r.opener)}</span>` : ''}<span class="chip start">${esc(startText(r))}</span><span class="chip">${holdCount(r)} prises</span>${catOf(r) ? `<span class="chip">${catOf(r).label}</span>` : ''}</div>
     ${r.comment ? `<p class="cm big">${esc(r.comment)}</p>` : ''}
     <div id="wallhost"></div>
     <p class="hint">Pincez avec deux doigts pour zoomer.</p>${legend(r)}
