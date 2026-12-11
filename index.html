@@ -219,6 +219,10 @@ function setSession(t, b) {
   try { if (token) { localStorage.setItem(KEY_SESSION, token); localStorage.setItem(KEY_BUCQUE, myBucque); } else localStorage.removeItem(KEY_SESSION); } catch (e) {}
 }
 const meKey = () => bkey(myBucque || '');
+// une fois une bucque entrée sur ce téléphone, il ne peut plus se connecter qu'avec elle
+const KEY_LOCK = 'blocs-device-bucque';
+const getLock = () => { try { return localStorage.getItem(KEY_LOCK) || ''; } catch (e) { return ''; } };
+const setLock = b => { try { if (b && !getLock()) localStorage.setItem(KEY_LOCK, b); } catch (e) {} };
 // fam's et prom's de chacun, affichées après la bucque : « Flash'MA'k8 8 226 »
 let PEOPLE = null;
 async function loadPeople() { try { const l = await store.people(); PEOPLE = {}; for (const u of l || []) PEOPLE[u.bucque_key] = u; } catch (e) { PEOPLE = null; } }
@@ -774,7 +778,8 @@ function viewLogin() {
   header('La Grimpette'); nav(null);
   $('#app').innerHTML = `<form class="login" id="f"><h2>La Grimpette</h2>
     <p>Entre ta bucque pour ouvrir ton compte.</p>
-    <input type="text" id="b" maxlength="30" placeholder="Ta bucque" aria-label="Ta bucque" autocomplete="username" required value="${esc(myBucque)}">
+    <input type="text" id="b" maxlength="30" placeholder="Ta bucque" aria-label="Ta bucque" autocomplete="username" required value="${esc(getLock() || myBucque)}"${getLock() ? ' readonly' : ''}>
+    ${getLock() ? '<p>Ce téléphone est lié à cette bucque.</p>' : ''}
     <button class="pri" type="submit">Entrer</button>
     <p>Première fois ? Ton compte est créé avec ta bucque.</p>
     ${REMOTE ? '' : '<p>Mode démo : les comptes et les voies restent sur cet appareil.</p>'}</form>`;
@@ -782,11 +787,13 @@ function viewLogin() {
     e.preventDefault();
     const bq = $('#b').value.trim(), f = $('#f');
     if (!bq) return toast('Indique ta bucque');
+    if (getLock() && bkey(bq) !== bkey(getLock())) return toast('Ce téléphone est lié à « ' + getLock() + ' »');
     f.classList.add('busy');
     try {
       if (!await store.exists(bq) && !await ask(`Aucun compte « ${bq} ». Le créer ?`, 'Créer mon compte')) { f.classList.remove('busy'); return; }
       const d = await store.login(bq);
       setSession(d.token, d.bucque);
+      setLock(d.bucque);
       PEOPLE = null;
       route();
     } catch (err) { toast(err.message); }
@@ -1135,6 +1142,7 @@ async function route() {
   if (!token) return viewLogin();
   await migrateDemo();
   if (!PEOPLE) await loadPeople();
+  if (!getLock() && PEOPLE && PEOPLE[meKey()]) setLock(PEOPLE[meKey()].bucque);
   visit();
   const me = PEOPLE && PEOPLE[meKey()];
   if (me && (!me.fams || !me.proms)) return viewProfile(me);
