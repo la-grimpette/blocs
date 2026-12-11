@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Blocs</title>
+<title>La Grimpette</title>
 <meta name="claude:search" content="Petite appli mobile pour mémoriser des blocs d'escalade entre grimpeurs. On prend la photo d'une voie, on entoure les prises de la voie d'un toucher, et des flèches marquent le départ et le top. Plusieurs photos peuvent être collées de gauche à droite. Fil des nouvelles voies, plan de la salle avec les murs, notes de difficulté de 1 à 5 avec le surnom des grimpeurs. Thème sombre couleur rocher avec des étiquettes jaunes et rouges, façon topo de salle.">
 <meta name="theme-color" content="#1c2024">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Blocs">
+<meta name="apple-mobile-web-app-title" content="La Grimpette">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -678,8 +678,8 @@ function planHtml(plan, walls, routes, big) {
 let dirty = false;
 
 function viewLogin() {
-  header('Blocs'); nav(null);
-  $('#app').innerHTML = `<form class="login" id="f"><h2>Nos blocs</h2>
+  header('La Grimpette'); nav(null);
+  $('#app').innerHTML = `<form class="login" id="f"><h2>La Grimpette</h2>
     <p>Entre ta bucque pour ouvrir ton compte.</p>
     <input type="text" id="b" maxlength="30" placeholder="Ta bucque" aria-label="Ta bucque" autocomplete="username" required value="${esc(myBucque)}">
     <button class="pri" type="submit">Entrer</button>
@@ -703,7 +703,7 @@ function logout(silent) { if (!silent) store.logout(); setSession('', myBucque);
 
 let query = '';
 async function viewFeed() {
-  header('Blocs', null, '<button class="ghost" id="out" aria-label="Se déconnecter"></button>'); nav('fil');
+  header('La Grimpette', null, '<button class="ghost" id="out" aria-label="Se déconnecter"></button>'); nav('fil');
   $('#out').textContent = myBucque || 'Compte';
   $('#out').onclick = async () => { if (await ask(`Connecté en tant que « ${myBucque} ». Se déconnecter ?`, 'Se déconnecter')) logout(); };
   $('#app').innerHTML = '<p class="hint">Chargement…</p>';
