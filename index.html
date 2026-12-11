@@ -256,6 +256,7 @@ const Remote = {
   rate: (id, g, f, was) => rpc('rate_route', {p_route:id, p_grade:g, ...(f || was ? {p_flash:!!f} : {})}),
   unrate: id => rpc('unrate_route', {p_route:id}),
   people: () => rpc('list_users', {}),
+  logVisit: () => rpc('log_visit', {}),
   setProfile: (f, p) => rpc('set_profile', {p_fams:f, p_proms:p}),
   comments: id => rpc('list_comments', {p_route:id}),
   addComment: (id, body) => rpc('add_comment', {p_route:id, p_body:body}),
@@ -328,6 +329,7 @@ const Local = {
   plan: async () => (await L.get('meta', 'plan'))?.v || null,
   rate: (id, g, f) => L.put('ascents', {id:id + '|' + meKey(), route:id, bucque:myBucque, grade:g, flash:!!f, at:new Date().toISOString()}),
   unrate: id => L.del('ascents', id + '|' + meKey()),
+  logVisit: async () => {},
   people: async () => (await L.all('users')).map(u => ({bucque_key:u.id, bucque:u.bucque, fams:u.fams || null, proms:u.proms || null})),
   setProfile: async (f, p) => { f = f.trim().slice(0, 20); p = p.trim().slice(0, 20); if (!f) throw new Error('Indique ta fam\'s'); if (!p) throw new Error('Indique ta prom\'s'); const u = await L.get('users', meKey()) || {id:meKey(), bucque:myBucque}; await L.put('users', {...u, fams:f, proms:p}); },
   comments: async id => (await L.all('comments')).filter(c => c.route === id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(c => ({...c, mine:c.owner === meKey()})),
@@ -791,6 +793,14 @@ function viewLogin() {
     f.classList.remove('busy');
   };
 }
+// journal des visites (au plus une fois toutes les 10 minutes depuis cet appareil)
+let lastVisit = 0;
+function visit() {
+  if (!token || Date.now() - lastVisit < 6e5) return;
+  lastVisit = Date.now();
+  store.logVisit().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') visit(); });
 function viewProfile(me) {
   header('La Grimpette'); nav(null);
   $('#app').innerHTML = `<form class="login" id="pf"><h2>Bienvenue ${esc(me.bucque)}</h2>
@@ -1125,6 +1135,7 @@ async function route() {
   if (!token) return viewLogin();
   await migrateDemo();
   if (!PEOPLE) await loadPeople();
+  visit();
   const me = PEOPLE && PEOPLE[meKey()];
   if (me && (!me.fams || !me.proms)) return viewProfile(me);
   if (h.startsWith('voie-')) return viewRoute(h.slice(5));
