@@ -91,8 +91,8 @@ body.hasnav main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #nav a.plus{background:var(--hold);color:#1c2024;flex:1.2}
 .sec{margin-bottom:22px}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px}
-.cats button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px}
-.cats button b{font-size:15px}
+.cats button{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:10px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:inherit;font:inherit;min-height:56px;width:100%}
+.cats button b{font-size:clamp(13px,3.8vw,15px);line-height:1.2;width:100%;text-align:center}
 .cats button small{color:var(--mute);font-size:12px}
 .cats button[aria-pressed=true]{background:var(--hold);border-color:var(--hold);color:#1c2024}
 .cats button[aria-pressed=true] small{color:#1c2024}
